@@ -78,7 +78,9 @@ export class Room {
     const m = this.members.find((x) => x.id === id);
     if (!m) return;
     m.icon = icon;
-    if (!this.game && m.name !== name) { m.name = ''; m.name = this.uniqueName(name); }
+    if (m.name !== name) { m.name = ''; m.name = this.uniqueName(name); }
+    const p = this.game?.players.find((x) => x.id === id);
+    if (p) p.name = m.name;
     this.lobby();
   }
 

@@ -1,7 +1,10 @@
-// 登録・ログイン・プロフィール・マップ保存のHTTP API。
-import { cleanMap } from '../public/shared/map.js';
-import { MAX_MAPS } from './store.js';
+// 名前とアイコンの登録、管理者のログイン、スタンプの管理のHTTP API。
+// 遊ぶ人にパスワードはなく、最初に名前を送った端末をCookieで見分ける。
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 
+const kdf = promisify(scrypt);
+const hash = (password, salt) => kdf(password.normalize('NFKC'), salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 const COOKIE = 'jd_session';
 const BODY_MAX = 300 * 1024;
 const PHOTO_MAX = 60 * 1024;
@@ -58,10 +61,11 @@ function decodePhoto(url, max = PHOTO_MAX) {
   return { body, type: `image/${m[1]}` };
 }
 
-export function createApi(store, { trustProxy = false, onProfile = () => {}, onLogout = () => {}, onStamps = () => {}, admins = [], notice = '' } = {}) {
-  const isAdmin = (u) => !!u && admins.includes(u.login);
-  const view = (u) => u && { ...u, admin: isAdmin(u) };
+export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, admins = [], adminPassword = '', notice = '' } = {}) {
+  const salt = randomBytes(16);
+  const secret = adminPassword && admins.length ? hash(adminPassword, salt) : null; // 管理者のパスワードは、起動ごとに変わる塩でまぜて比べる
   const perIp = new Limiter(60, 15 * 60e3);
+  const perAdmin = new Limiter(20, 15 * 60e3);
   const perLogin = new Limiter(10, 15 * 60e3);
   const ipOf = (req) => (trustProxy && req.headers['x-forwarded-for']?.split(',').at(trustProxy === 'first' ? 0 : -1).trim()) || req.socket.remoteAddress;
 
@@ -69,9 +73,9 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
   };
-  const enter = (req, id) => {
-    const { token, maxAge } = store.openSession(id);
-    return { body: { user: view(store.user(id)) }, cookie: cookie(req, token, maxAge) };
+  const enter = (req, id, admin = false) => {
+    const { token, maxAge } = store.openSession(id, admin);
+    return { body: { user: { ...store.user(id), admin } }, cookie: cookie(req, token, maxAge) };
   };
   const setIcon = (id, icon) => {
     if (icon?.kind === 'photo') {
@@ -82,38 +86,17 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
   };
 
   const open = {
-    'POST /api/register': async (req) => {
+    'POST /api/enter': async (req) => {
       if (!perIp.hit(ipOf(req))) throw new Bad(429, '回数が多すぎます。15分ほど待ってください');
       const b = await readJson(req);
-      const login = String(b.login ?? '').toLowerCase();
-      const password = typeof b.password === 'string' ? b.password : '';
       const name = cleanName(b.name);
-      if (!/^[a-z0-9_]{3,20}$/.test(login)) throw new Bad(400, 'ログインIDは半角の英数字と_で3〜20文字にしてください');
-      if (password.length < 8 || password.length > 100) throw new Bad(400, 'パスワードは8文字以上にしてください');
-      if (password.toLowerCase() === login) throw new Bad(400, 'パスワードはログインIDと別のものにしてください');
       if (!name) throw new Bad(400, '名前を入れてください');
       if (b.icon?.kind === 'photo') decodePhoto(String(b.icon.data));
-      const id = await store.register(login, password, name, b.icon);
-      if (!id) throw new Bad(409, 'そのログインIDはもう使われています');
+      const id = store.addUser(name, b.icon);
       setIcon(id, b.icon);
       return enter(req, id);
     },
-    'POST /api/login': async (req) => {
-      const b = await readJson(req);
-      const login = String(b.login ?? '').toLowerCase().slice(0, 40);
-      if (!perIp.hit(ipOf(req)) || !perLogin.hit(login)) throw new Bad(429, '回数が多すぎます。15分ほど待ってください');
-      const id = await store.check(login, String(b.password ?? '').slice(0, 100));
-      if (!id) throw new Bad(401, 'ログインIDかパスワードが違います');
-      perLogin.clear(login);
-      return enter(req, id);
-    },
-    'POST /api/logout': async (req) => {
-      const t = sessionToken(req);
-      const me = store.bySession(t);
-      if (me) { store.closeSession(t); onLogout(me.id); }
-      return { body: {}, cookie: cookie(req, '', 0) };
-    },
-    'GET /api/me': async (req) => ({ body: { user: view(store.bySession(sessionToken(req))), notice } }),
+    'GET /api/me': async (req) => ({ body: { user: store.bySession(sessionToken(req)), notice } }),
   };
   const locked = {
     'POST /api/profile': async (req, me) => {
@@ -124,21 +107,22 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
       store.setName(me.id, name);
       const user = store.user(me.id);
       onProfile(user);
-      return { body: { user: view(user) } };
+      return { body: { user: { ...user, admin: me.admin } } };
     },
-    'GET /api/maps': async (req, me) => ({ body: { maps: store.maps(me.id) } }),
-    'POST /api/maps': async (req, me) => {
+    'POST /api/admin/login': async (req, me) => {
       const b = await readJson(req);
-      let map;
-      try { map = cleanMap(b.map); } catch (e) { throw new Bad(400, e.message); }
-      if (map.id.startsWith('preset-')) throw new Bad(400, 'はじめから入っているマップは上書きできません');
-      if (!store.saveMap(me.id, map)) throw new Bad(409, `マップは${MAX_MAPS}個まで保存できます`);
-      return { body: { map } };
+      if (!secret) throw new Bad(400, 'このサーバーでは、管理者のIDとパスワードがまだ決められていません');
+      const login = String(b.login ?? '').trim().toLowerCase().slice(0, 40);
+      if (!perAdmin.hit(ipOf(req)) || !perLogin.hit(login)) throw new Bad(429, '回数が多すぎます。15分ほど待ってください');
+      const same = timingSafeEqual(await hash(String(b.password ?? '').slice(0, 100), salt), await secret);
+      if (!same || !admins.includes(login)) throw new Bad(400, '管理者のIDかパスワードが違います');
+      perLogin.clear(login);
+      store.closeSession(sessionToken(req));
+      return enter(req, me.id, true);
     },
-    'POST /api/maps/delete': async (req, me) => {
-      const b = await readJson(req);
-      store.deleteMap(me.id, String(b.id));
-      return { body: {} };
+    'POST /api/admin/logout': async (req, me) => {
+      store.closeSession(sessionToken(req));
+      return enter(req, me.id);
     },
   };
 
@@ -175,8 +159,8 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
       const table = Object.hasOwn(adminOnly, key) ? adminOnly : locked;
       if (!Object.hasOwn(table, key)) throw new Bad(404, '見つかりません');
       const me = store.bySession(sessionToken(req));
-      if (!me) throw new Bad(401, 'ログインしてください');
-      if (table === adminOnly && !isAdmin(me)) throw new Bad(403, '管理者だけが使えます');
+      if (!me) throw new Bad(401, '接続が切れました。もう一度お試しください');
+      if (table === adminOnly && !me.admin) throw new Bad(403, '管理者だけが使えます');
       return { status: 200, ...(await table[key](req, me)) };
     } catch (e) {
       if (!(e instanceof Bad)) console.error(e);

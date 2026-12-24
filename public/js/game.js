@@ -4,7 +4,7 @@ import { INSURANCE, ITEMS, RULES, usd } from '../shared/catalog.js';
 import { BoardView, signed, tileColor, tileMark } from './boardview.js';
 import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml, wheelHtml } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
-import { isMuted, sfx, toggleMute } from './sfx.js';
+import { sfx } from './sfx.js';
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -15,7 +15,7 @@ export class GameView {
     this.active = msg.game.phase === 'over' ? -1 : msg.game.turn;
     root.innerHTML = `<div class="game">
       <header class="top"><div class="chips" role="group" aria-label="プレイヤー"></div>
-        <div class="tools"><button data-do="chat" class="chatbtn">チャット<span class="badge" hidden></span></button><button data-do="mute"></button><button data-do="quit">退出</button></div></header>
+        <div class="tools"><button data-do="chat" class="chatbtn">チャット<span class="badge" hidden></span></button><button data-set>設定</button><button data-do="quit">退出</button></div></header>
       <div class="stage"><div class="board" tabindex="-1"></div>
         <div class="spinbox" hidden>${wheelHtml()}<p class="why"></p></div><div class="cardbox" hidden></div></div>
       <footer class="dock"></footer></div>`;
@@ -25,12 +25,11 @@ export class GameView {
     this.board.setPlayers(this.g.players.map((p, i) => ({ ...p, icon: this.members[i].icon, me: i === this.mine })));
     this.board.placeAll(this.g.players.map((p) => p.pos));
     this.shown = this.g.players.map((p) => p.cash);
-    this.pins = this.members.map((m) => JSON.stringify(m.icon)).join();
+    this.pins = this.members.map((m) => JSON.stringify([m.name, m.icon])).join();
     root.onclick = (e) => this.click(e);
     this.clock = setInterval(() => this.tick(), 500);
     this.onSize = () => { if (!this.running) this.board.focus(this.g.players[this.g.turn].pos, true); };
     addEventListener('resize', this.onSize);
-    this.muteLabel();
     chat.onSay = (l) => this.say(l);
     chat.badge();
     requestAnimationFrame(() => { if (!this.dead) this.settle(); });
@@ -54,15 +53,15 @@ export class GameView {
   update(msg) {
     if (msg.type === 'room') { // 接続状態やアイコンだけの変更
       this.members = msg.members; this.host = msg.host;
-      this.g.players.forEach((p, i) => { p.cpu = msg.game.players[i].cpu; p.id = msg.game.players[i].id; });
+      this.g.players.forEach((p, i) => { p.cpu = msg.game.players[i].cpu; p.id = msg.game.players[i].id; p.name = msg.game.players[i].name; });
       this.deadline = Date.now() + msg.left;
-      const pins = this.members.map((m) => JSON.stringify(m.icon)).join();
+      const pins = this.members.map((m) => JSON.stringify([m.name, m.icon])).join();
       if (pins !== this.pins) {
         this.pins = pins;
         this.board.setPlayers(this.g.players.map((p, i) => ({ ...p, icon: this.members[i].icon, me: i === this.mine })));
-        this.board.arrange();
+        this.board.setActive(this.active);
       }
-      this.chips();
+      this.chips(); if (!this.running) this.dock();
       if (!this.running && this.g.phase === 'over') this.results();
       return;
     }
@@ -215,13 +214,11 @@ export class GameView {
       repay: () => this.act({ type: 'repay' }),
       results: () => this.results(),
       chat: () => this.chat.open(true),
-      mute: () => { toggleMute(); this.muteLabel(); },
       quit: async () => { if (await confirmBox('ゲームから退出', this.g.phase === 'over' ? '部屋を出ます。' : '途中で出ると、続きはCPUが代わりに進めます。もう戻れません。', '退出する')) this.leave(); },
     };
     go[b.dataset.do]?.();
   }
 
-  muteLabel() { $('[data-do=mute]', this.root).textContent = isMuted() ? '音なし' : '音あり'; }
 
   closeChoice() { for (const d of document.querySelectorAll('dialog.turnonly')) { d.close(); d.remove(); } }
   mySheet(o) {

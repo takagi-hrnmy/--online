@@ -22,10 +22,8 @@ class Client {
 const post = (srv, path, body, cookie = '', extra = {}) => fetch(`http://localhost:${srv.port}/api/${path}`, {
   method: 'POST', headers: { 'content-type': 'application/json', cookie, ...extra }, body: JSON.stringify(body),
 });
-let serial = 0;
 async function signUp(srv, name) {
-  serial += 1;
-  const r = await post(srv, 'register', { login: `user_${serial}`, password: 'himitsu-123', name, icon: { face: 'ship' } });
+  const r = await post(srv, 'enter', { name, icon: { face: 'ship' } });
   assert.equal(r.status, 200);
   const c = new Client(srv.port, r.headers.get('set-cookie').split(';')[0]);
   c.cookie = r.headers.get('set-cookie').split(';')[0];
@@ -116,52 +114,47 @@ test('こわれた通信や、公開フォルダの外へのアクセスで落�
   } finally { srv.close(); }
 });
 
-test('登録・ログイン・プロフィール・マップ保存', async () => {
-  const srv = await startServer();
+test('名前とアイコンだけで入れて、あとから変えられる', async () => {
+  const srv = await startServer({ notice: 'お知らせ' });
   try {
-    const reg = (o) => post(srv, 'register', { login: 'Hanako', password: 'sakura-2026', name: '花子', icon: { face: 'cat', back: '#a8281f' }, ...o });
-    assert.equal((await reg({ login: 'あ' })).status, 400);
-    assert.equal((await reg({ password: 'short' })).status, 400);
-    assert.equal((await reg({ name: ' ' })).status, 400);
-    assert.equal((await reg()).status, 200);
-    assert.equal((await reg({ login: 'hanako' })).status, 409);
-    assert.equal((await post(srv, 'login', { login: 'hanako', password: 'chigau-pass' })).status, 401);
-    const ok = await post(srv, 'login', { login: 'HANAKO', password: 'sakura-2026' });
+    assert.equal((await post(srv, 'enter', { name: ' ' })).status, 400);
+    const ok = await post(srv, 'enter', { name: '花子', icon: { face: 'cat', back: '#a8281f' } });
     assert.match(ok.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
     const cookie = ok.headers.get('set-cookie').split(';')[0];
-    assert.ok(!('pass' in (await ok.json()).user));
-
     assert.equal((await post(srv, 'profile', { name: 'x' })).status, 401);
     assert.equal((await post(srv, 'profile', { name: 'x' }, cookie, { origin: 'https://evil.example' })).status, 403);
     assert.equal((await post(srv, 'profile', { name: 'x', icon: { kind: 'photo', data: 'data:image/png;base64,PHN2Zz4=' } }, cookie)).status, 400);
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const { user } = await (await post(srv, 'profile', { name: 'はなちゃん', icon: { kind: 'photo', data: `data:image/png;base64,${png}` } }, cookie)).json();
     assert.equal(user.name, 'はなちゃん');
-    const img = await fetch(`http://localhost:${srv.port}${user.icon.url}`);
-    assert.equal(img.headers.get('content-type'), 'image/png');
-
-    assert.equal((await post(srv, 'maps', { map: { ...PRESETS[1], id: 'mine' } }, cookie)).status, 200);
-    assert.equal((await post(srv, 'maps', { map: { id: 'bad' } }, cookie)).status, 400);
-    const mine = async () => (await (await fetch(`http://localhost:${srv.port}/api/maps`, { headers: { cookie } })).json()).maps;
-    assert.deepEqual((await mine()).map((m) => m.id), ['mine']);
-    await post(srv, 'maps/delete', { id: 'mine' }, cookie);
-    assert.equal((await mine()).length, 0);
-
-    await post(srv, 'logout', {}, cookie);
-    assert.equal((await post(srv, 'profile', { name: 'x' }, cookie)).status, 401);
-    const out = new Client(srv.port, cookie);
+    assert.equal((await fetch(`http://localhost:${srv.port}${user.icon.url}`)).headers.get('content-type'), 'image/png');
+    const me = await (await fetch(`http://localhost:${srv.port}/api/me`, { headers: { cookie } })).json();
+    assert.equal(me.user.name, 'はなちゃん'); assert.equal(me.notice, 'お知らせ');
+    const out = new Client(srv.port, 'jd_session=shiranai');
     assert.equal(await new Promise((r) => { out.ws.on('close', r); }), 4003);
-    for (let i = 0; i < 10; i += 1) await post(srv, 'login', { login: 'hanako', password: 'chigau-pass' });
-    assert.equal((await post(srv, 'login', { login: 'hanako', password: 'sakura-2026' })).status, 429);
+  } finally { srv.close(); }
+});
+
+test('対戦の途中でも名前を変えられ、ほかの人に伝わる', async () => {
+  const srv = await startServer({ roomOptions: { ...fast, turnMs: 60000 } });
+  try {
+    const a = await signUp(srv, 'A'); const b = await signUp(srv, 'B');
+    const { code } = await a.ask({ type: 'create' }, (m) => m.type === 'welcome');
+    await b.ask({ type: 'join', code }, (m) => m.type === 'room');
+    await b.ask({ type: 'start' }, (m) => m.type === 'error');
+    await a.ask({ type: 'start' }, (m) => m.type === 'state');
+    const seen = b.wait((m) => m.type === 'room' && m.members[0].name === '新しい名前');
+    await post(srv, 'profile', { name: '新しい名前', icon: { face: 'cat' } }, a.cookie);
+    assert.equal((await seen).game.players[0].name, '新しい名前');
   } finally { srv.close(); }
 });
 
 test('チャットとスタンプが全員に届き、管理者が足したスタンプはすぐ使える', async () => {
-  serial = 100;
-  const srv = await startServer({ admins: ['user_101'] });
+  const srv = await startServer({ admins: ['boss_1'], adminPassword: 'nagai-himitsu-1' });
   try {
     const a = await signUp(srv, '管理'); const b = await signUp(srv, 'B');
-    assert.equal(a.user.admin, true); assert.equal(b.user.admin, false);
+    assert.equal(a.user.admin, false);
+    a.cookie = (await post(srv, 'admin/login', { login: 'Boss_1', password: 'nagai-himitsu-1' }, a.cookie)).headers.get('set-cookie').split(';')[0];
     const { code } = await a.ask({ type: 'create' }, (m) => m.type === 'welcome');
     await b.ask({ type: 'join', code }, (m) => m.type === 'room');
     const text = '<img src=x>よろしく';
@@ -187,13 +180,26 @@ test('チャットとスタンプが全員に届き、管理者が足したス�
   } finally { srv.close(); }
 });
 
-test('管理者のパスワードを決めておくと、他人がそのIDを取れない', async () => {
-  const srv = await startServer({ admins: ['Boss_1'], adminPassword: 'nagai-himitsu-1', notice: 'お知らせ', trustProxy: 'first' });
+test('管理者ログインは、決めたIDとパスワードでだけ通る', async () => {
+  const srv = await startServer({ admins: ['Boss_1'], adminPassword: 'nagai-himitsu-1', trustProxy: 'first' });
   try {
-    assert.equal((await post(srv, 'register', { login: 'boss_1', password: 'yokodori-99', name: 'x' })).status, 409);
-    const r = await post(srv, 'login', { login: 'boss_1', password: 'nagai-himitsu-1' });
-    assert.equal((await r.json()).user.admin, true);
-    assert.equal((await (await fetch(`http://localhost:${srv.port}/api/me`)).json()).notice, 'お知らせ');
+    const a = await signUp(srv, '<管理>');
+    const list = (cookie) => fetch(`http://localhost:${srv.port}/api/admin/stamps`, { headers: { cookie } }).then((r) => r.status);
+    const login = (login, password, cookie = a.cookie) => post(srv, 'admin/login', { login, password }, cookie);
+    assert.equal((await login('boss_1', 'nagai-himitsu-1', '')).status, 401);
+    assert.equal((await login('boss_1', 'chigau')).status, 400);
+    assert.equal((await login('dareka', 'nagai-himitsu-1')).status, 400);
+    assert.equal(await list(a.cookie), 403);
+    const ok = await login('BOSS_1', 'nagai-himitsu-1');
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    assert.equal((await ok.json()).user.admin, true);
+    assert.equal(await list(cookie), 200);
+    const out = (await post(srv, 'admin/logout', {}, cookie)).headers.get('set-cookie').split(';')[0];
+    assert.equal(await list(out), 403); assert.equal(await list(cookie), 401);
+    for (let i = 0; i < 10; i += 1) await login('boss_1', 'chigau', out);
+    assert.equal((await login('boss_1', 'nagai-himitsu-1', out)).status, 429);
   } finally { srv.close(); }
+  const none = await startServer({});
+  try { const c = await signUp(none, 'C'); assert.equal((await post(none, 'admin/login', { login: '', password: '' }, c.cookie)).status, 400); } finally { none.close(); }
   await assert.rejects(startServer({ admins: ['boss_1'], adminPassword: 'short' }));
 });

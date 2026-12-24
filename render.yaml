@@ -1,5 +1,5 @@
 # Renderの無料プランで公開するための設定。
-# 無料プランは再起動や休止のたびに、登録したユーザー・マップ・スタンプが消える。
+# 無料プランは再起動や休止のたびに、追加したスタンプが消える。名前・アイコン・自作マップは遊ぶ人の端末に残る。
 services:
   - type: web
     name: jinsei-game-online
@@ -15,7 +15,7 @@ services:
       - key: TRUST_PROXY
         value: first
       - key: NOTICE
-        value: お試し公開中です。しばらく使われないと、登録した内容と自作マップが消えます。消えたときは、もう一度登録してください。
+        value: お試し公開中です。サーバーが再起動すると、遊んでいる途中の部屋は終わります。
       - key: ADMIN_LOGINS # 管理者のログインID(半角の英数字と_で3〜20文字)
         sync: false
       - key: ADMIN_PASSWORD # 管理者のパスワード(12文字以上)

@@ -1,4 +1,4 @@
-// 画面の切りかえ: ログイン → ホーム → ロビー → ゲーム。マップ作成と管理画面もここから開く。
+// 画面の切りかえ: 名前 → ホーム → ロビー → ゲーム。マップ作成と管理画面もここから開く。
 import { TITLE, TITLE_LINES } from '../shared/title.js';
 import { ONLINE } from './config.js';
 import { LocalBackend, OnlineBackend } from './backend.js';
@@ -11,6 +11,7 @@ import { openEditor } from './editor.js';
 import { GameView } from './game.js';
 import { BACKS } from '../shared/faces.js';
 import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
+import { setVolume, sfx, volume } from './sfx.js';
 import { $, confirmBox, iconPicker, sheet, toast } from './ui.js';
 
 const app = $('#app');
@@ -26,7 +27,7 @@ const attempt = async (fn, btn) => {
   if (btn) btn.disabled = true;
   try { return await fn(); } catch (e) {
     toast(e.message);
-    if (e.status === 401 && user) { user = null; auth(); }
+    if (e.status === 401 && user) { user = null; room = null; backend.disconnect(); enter(); } // サーバーのデータが消えていたら入り直す
     return undefined;
   } finally { if (btn) btn.disabled = false; }
 };
@@ -39,28 +40,74 @@ function show(name, html) {
 const HERO = `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml()}</div><div class="heronotes">${notesHtml(185000)}</div>
   <div class="cast">${['hat', 'car', 'ship'].map((f, i) => `<div class="piece" style="--c:${COLORS[i]}"><u></u><i>${iconHtml({ kind: 'face', face: f, back: BACKS[i] })}</i></div>`).join('')}</div></div>`;
 
-// ---- 登録とログイン ----
-function auth(mode = 'register') {
-  const isNew = mode === 'register';
-  show('auth', `${HERO}<main class="panel">
-    ${ONLINE ? `<div class="tabs"><button data-m="register" aria-pressed="${isNew}">はじめて</button><button data-m="login" aria-pressed="${!isNew}">ログイン</button></div>` : ''}
+const GEAR = '<button class="gear" data-set aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.4.5v3.4l-2.4.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.4h-3.4l-.5-2.4-1.6-.7L6 20.6 3.6 18.2l1.5-2.2-.7-1.6L2 13.900v-3.4l2.4-.5.7-1.6-1.5-2.200L6 3.800l2.200 1.500 1.600-.7zM12 8.200a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button>';
+
+// ---- はじめて開いたとき: 名前とアイコン ----
+function hello() {
+  show('hello', `${HERO}${GEAR}<main class="panel">
     ${backend.notice ? `<p class="notice">${esc(backend.notice)}</p>` : ''}
-    <form id="auth">${isNew ? `<label>名前（8文字まで）<input id="a-name" maxlength="8" autocomplete="nickname" required></label><p class="lab">アイコン</p><div id="a-icon"></div>` : ''}
-      ${ONLINE ? `<label>ログインID（半角の英数字と_）<input id="a-login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required></label>
-      <label>パスワード（8文字以上）<input id="a-pass" type="password" autocomplete="${isNew ? 'new-password' : 'current-password'}" minlength="8" maxlength="100" required></label>` : ''}
-      <button class="btn big red wide">${!ONLINE ? 'この名前で遊ぶ' : isNew ? '登録してはじめる' : 'ログイン'}</button></form>
-    <p class="have">${!ONLINE ? 'これは体験版です。相手はCPUで、登録内容はこの端末にだけ残ります。' : isNew ? 'IDとパスワードは、ほかの端末で遊ぶときに使います。忘れると元に戻せないので控えておいてください。' : ''}</p></main>`);
-  const pick = isNew ? iconPicker($('#a-icon')) : null;
-  for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => auth(b.dataset.m);
-  $('#auth').onsubmit = (e) => {
+    <form id="hello"><label>名前（8文字まで）<input id="a-name" maxlength="8" autocomplete="nickname" required></label><p class="lab">アイコン</p><div id="a-icon"></div>
+      <button class="btn big red wide">この名前ではじめる</button></form>
+    <p class="have">${ONLINE ? '登録やパスワードはいりません。' : 'これは体験版です。相手はCPUです。'}名前とアイコンはこの端末に保存され、次からは入力なしで遊べます。</p></main>`);
+  const pick = iconPicker($('#a-icon'));
+  $('#hello').onsubmit = (e) => {
     e.preventDefault();
-    if (isNew && !$('#a-name').value.trim()) { toast('名前を入れてください'); return; }
-    attempt(async () => {
-      const v = { login: $('#a-login')?.value, password: $('#a-pass')?.value, ...(isNew && { name: $('#a-name').value, icon: pick.value() }) };
-      user = await (isNew ? backend.register(v) : backend.login(v)); start();
-    }, $('#auth .btn:last-child'));
+    if (!$('#a-name').value.trim()) { toast('名前を入れてください'); return; }
+    attempt(async () => { user = await backend.enter({ name: $('#a-name').value, icon: pick.value() }); start(); }, $('#hello .btn:last-child'));
   };
 }
+
+// サーバーが端末を覚えていれば続きから、忘れていれば控えの名前で入り直す
+async function enter() {
+  show('load', '<p class="loading">読み込み中…</p>');
+  const ok = await attempt(async () => { user = await backend.me(); return true; });
+  if (!ok) { show('fail', '<main class="panel lone"><h2>つながりませんでした</h2><button class="btn red wide">もう一度</button></main>'); $('.btn', app).onclick = enter; } else if (user) start(); else hello();
+}
+
+// ---- 設定 ----
+const REPO = 'https://github.com/takagi-hrnmy/--online';
+function settings() {
+  const slider = (k, label) => `<label class="slide"><span>${label}<output>${volume(k)}</output></span><input type="range" min="0" max="100" step="5" value="${volume(k)}" data-vol="${k}"></label>`;
+  sheet({
+    title: '設定',
+    body: `<h2>音量</h2>${slider('bgm', 'BGM')}${slider('sfx', '効果音')}
+      ${user ? `<h2>名前とアイコン</h2><button class="me" id="set-me">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>変える</small></span></button>` : ''}
+      <h2>管理者</h2><div id="set-admin"></div>
+      <h2>このゲームについて</h2><a class="btn ghost wide" href="${REPO}" target="_blank" rel="noopener">GitHubでプログラムを見る</a>`,
+    setup(d, done) {
+      d.addEventListener('input', (e) => {
+        const k = e.target.dataset.vol;
+        if (k) { setVolume(k, Number(e.target.value)); $('output', e.target.parentElement).textContent = e.target.value; }
+      });
+      d.addEventListener('change', (e) => { if (e.target.dataset.vol === 'sfx') sfx.card(); });
+      if (user) $('#set-me', d).onclick = () => { done(''); profile(); };
+      const box = $('#set-admin', d);
+      const draw = (form = false) => {
+        if (!user) { box.innerHTML = '<p class="have">名前を決めて始めると、ここから管理者ログインができます。</p>'; return; }
+        if (user.admin) {
+          box.innerHTML = `${room ? '<p class="have">スタンプの管理は、部屋を出ると開けます。</p>' : '<button class="btn wide" data-a="stamps">スタンプの管理</button>'}${ONLINE ? '<button class="link" data-a="out">管理者をログアウト</button>' : '<p class="have">体験版では、ログインなしで開けます。</p>'}`;
+          return;
+        }
+        box.innerHTML = form ? `<form id="set-login"><label>管理者のID<input id="s-id" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+          <label>パスワード<input id="s-pass" type="password" autocomplete="current-password" maxlength="100" required></label><p class="problem" role="alert" hidden></p><button class="btn red wide">ログイン</button></form>` : '<button class="btn wide" data-a="form">管理者ログイン</button>';
+        if (!form) return;
+        $('#s-id', d).focus();
+        $('form', box).onsubmit = async (e) => {
+          e.preventDefault();
+          const btn = $('.btn', box); const bad = $('.problem', box);
+          btn.disabled = true; bad.hidden = true;
+          try { user = await backend.adminLogin({ login: $('#s-id', d).value, password: $('#s-pass', d).value }); draw(); } catch (err) { bad.textContent = err.message; bad.hidden = false; btn.disabled = false; }
+        };
+      };
+      box.onclick = (e) => {
+        const b = e.target.closest('[data-a]');
+        if (b) ({ form: () => draw(true), stamps: () => { done(''); stampAdmin(); }, out: () => attempt(async () => { user = await backend.adminLogout(); draw(); }, b) })[b.dataset.a]();
+      };
+      draw();
+    },
+  });
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-set]')) settings(); });
 
 function start() {
   show('load', '<p class="loading">読み込み中…</p>');
@@ -69,7 +116,7 @@ function start() {
 
 function onStatus(s) {
   $('#net').hidden = s === 'open';
-  if (s === 'login') { $('#net').hidden = true; user = null; room = null; auth('login'); }
+  if (s === 'login') { $('#net').hidden = true; user = null; room = null; enter(); }
   if (s === 'moved') {
     room = null;
     show('moved', '<main class="panel lone"><h2>ほかの画面で開かれました</h2><p>同じ人は1つの画面でだけ遊べます。</p><button class="btn red wide">こちらで続ける</button></main>');
@@ -112,17 +159,16 @@ function playScreen(m) {
 
 // ---- ホーム ----
 function home() {
-  show('home', `${HERO}<main class="panel">
+  show('home', `${HERO}${GEAR}<main class="panel">
     <button class="me" data-h="profile">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>名前とアイコンを変える</small></span></button>
     <button class="btn big red wide" data-h="create">${ONLINE ? '部屋をつくる' : 'CPUと遊ぶ'}</button>
     ${ONLINE ? `<form id="join"><label>友だちの部屋に入る<span class="joinrow"><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6けたの部屋番号" value="${invited}" autocomplete="off"><button class="btn big yellow">入る</button></span></label></form>` : ''}
     <div class="row"><button class="btn" data-h="maps">マップをつくる</button><button class="btn" data-h="rules">遊び方</button></div>
-    <div class="row minor">${user.admin ? '<button class="link" data-h="stamps">スタンプの管理</button>' : ''}${ONLINE ? '<button class="link" data-h="logout">ログアウト</button>' : ''}</div></main>`);
+  </main>`);
   app.onclick = async (e) => {
     const b = e.target.closest('[data-h]');
     if (!b) return;
-    ({ create: () => tell({ type: 'create' }), profile, maps: mapsScreen, rules, stamps: stampAdmin,
-      logout: async () => { await attempt(() => backend.logout()); backend.disconnect(); user = null; auth('login'); } })[b.dataset.h]();
+    ({ create: () => tell({ type: 'create' }), profile, maps: mapsScreen, rules })[b.dataset.h]();
   };
   if (ONLINE) $('#join').onsubmit = (e) => {
     e.preventDefault();
@@ -176,7 +222,7 @@ function lobby() {
   const { msg, map } = room;
   if (!msg || !map || !$('#lobby-main')) return;
   const isHost = msg.host === msg.you;
-  $('#lobby-main').innerHTML = `<header class="bar"><button class="btn ghost small" data-l="leave">部屋を出る</button><button class="btn small chatbtn" data-l="chat">チャット<span class="badge" hidden></span></button></header>
+  $('#lobby-main').innerHTML = `<header class="bar"><button class="btn ghost small" data-l="leave">部屋を出る</button><button class="btn small chatbtn" data-l="chat">チャット<span class="badge" hidden></span></button>${GEAR}</header>
     ${ONLINE ? `<div class="code"><small>部屋番号</small><strong>${room.code.slice(0, 3)} ${room.code.slice(3)}</strong><button class="btn yellow" data-l="share">友だちを招待</button></div>` : ''}
     <h2>参加者 ${msg.members.length} / ${MAX_PLAYERS}</h2>
     <ul class="seats">${msg.members.map((p) => `<li class="${p.online ? '' : 'off'}" style="--c:${COLORS[p.color]}"><i>${iconHtml(p.icon)}</i><b>${esc(p.name)}</b><small>${p.id === msg.host ? '部屋主' : p.cpu ? 'CPU' : p.online ? (p.id === msg.you ? '自分' : '') : '切断中'}</small>${isHost && p.cpu ? `<button data-l="kick" data-id="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ''}</li>`).join('')}
@@ -201,7 +247,8 @@ async function chooseMap() {
 async function mapsScreen() {
   maps = (await attempt(() => backend.maps())) ?? [];
   const mine = (m, i) => mapCard(m, `<div class="row"><button class="btn small" data-m="edit" data-i="${i}">編集</button><button class="btn small ghost" data-m="export" data-i="${i}">書き出し</button><button class="btn small ghost" data-m="del" data-i="${i}">削除</button></div>`);
-  show('maps', `<main class="page"><header class="bar"><button class="btn ghost small" data-m="back">もどる</button><h1>マップをつくる</h1></header>
+  show('maps', `<main class="page"><header class="bar"><button class="btn ghost small" data-m="back">もどる</button><h1>マップをつくる</h1>${GEAR}</header>
+    <p class="have">作ったマップは、この端末に保存されます。機種を変えるときや、残しておきたいときは「書き出し」を使ってください。</p>
     <h2>自分のマップ</h2>${maps.map(mine).join('') || '<p class="have">まだありません。下のひな型をコピーして、好きなように書きかえてみましょう。</p>'}
     <div class="row"><button class="btn" data-m="blank">まっさらから作る</button><label class="btn ghost">ファイルから読み込む<input id="m-file" type="file" accept=".json,application/json" hidden></label></div>
     <h2>ひな型</h2>${PRESETS.map((m, i) => mapCard(m, `<div class="row"><button class="btn small yellow" data-m="copy" data-i="${i}">コピーして編集</button><button class="btn small ghost" data-m="look" data-i="${i}">見る</button></div>`)).join('')}</main>`);
@@ -256,6 +303,5 @@ async function stampAdmin() {
   };
 }
 
-attempt(async () => { user = await backend.me(); return true; }).then((ok) => {
-  if (!ok) { show('fail', '<main class="panel lone"><h2>つながりませんでした</h2><button class="btn red wide">もう一度</button></main>'); $('.btn', app).onclick = () => location.reload(); } else if (user) start(); else auth();
-});
+
+enter();

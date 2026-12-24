@@ -1,5 +1,5 @@
 // 画面の配信、ユーザーのAPI、WebSocketでの部屋の管理。
-// ユーザーと自作マップはSQLiteに残り、進行中の部屋はメモリ上にだけ存在する。
+// 名前とアイコンとスタンプはSQLiteに残り、進行中の部屋はメモリ上にだけ存在する。
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -29,10 +29,7 @@ const rng = () => randomInt(2 ** 32) / 2 ** 32;
 export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', notice = '', roomOptions = {} } = {}) {
   const store = new Store(db);
   const adminLogins = admins.map((a) => a.trim().toLowerCase()).filter((a) => /^[a-z0-9_]{3,20}$/.test(a));
-  if (adminPassword) {
-    if (adminPassword.length < 12) throw new Error('ADMIN_PASSWORD は12文字以上にしてください');
-    for (const login of adminLogins) await store.ensureAdmin(login, adminPassword);
-  }
+  if (adminPassword && adminPassword.length < 12) throw new Error('ADMIN_PASSWORD は12文字以上にしてください');
   const rooms = new Map(); // 部屋番号 → {room, emptyTimer}
   const seats = new Map(); // ユーザーid → {code, ws}
 
@@ -41,10 +38,10 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
   const api = createApi(store, {
     trustProxy,
     admins: adminLogins,
+    adminPassword,
     notice,
     onStamps: () => { stamps = store.stamps(); for (const ws of wss.clients) if (ws.user) put(ws, { type: 'stamps', list: stamps }); },
     onProfile: (user) => rooms.get(seats.get(user.id)?.code)?.room.rename(user.id, user),
-    onLogout: (id) => { for (const ws of wss.clients) if (ws.user === id) ws.close(4003, 'logout'); },
   });
 
   const http = createServer(async (req, res) => {

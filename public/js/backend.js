@@ -3,6 +3,16 @@ import { Room } from '../shared/room.js';
 import { cleanMap } from '../shared/map.js';
 import { cleanFace, FIRST_STAMPS } from '../shared/faces.js';
 
+const MAX_MAPS = 30;
+const keep = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } };
+const recall = (key, none) => { try { return JSON.parse(localStorage.getItem(key)) ?? none; } catch { return none; } };
+function putMap(list, raw) {
+  const map = cleanMap(raw);
+  const rest = list.filter((m) => m.id !== map.id);
+  if (rest.length >= MAX_MAPS) throw new Error(`マップは${MAX_MAPS}個まで保存できます`);
+  return [map, ...rest];
+}
+
 async function call(path, body) {
   let res;
   try {
@@ -14,14 +24,34 @@ async function call(path, body) {
 }
 
 export class OnlineBackend {
-  me() { return call('me').then((r) => { this.notice = r.notice; return r.user; }); }
-  register(v) { return call('register', v).then((r) => r.user); }
-  login(v) { return call('login', v).then((r) => r.user); }
-  logout() { return call('logout', {}); }
-  saveProfile(v) { return call('profile', v).then((r) => r.user); }
-  maps() { return call('maps').then((r) => r.maps); }
-  saveMap(map) { return call('maps', { map }).then((r) => r.map); }
-  deleteMap(id) { return call('maps/delete', { id }); }
+  // 名前とアイコンは端末にも控えておき、サーバーのデータが消えていたら入れ直す。
+  async me() {
+    const r = await call('me');
+    this.notice = r.notice;
+    const saved = recall('jd-me', null);
+    return r.user ?? (saved ? this.enter(saved) : null);
+  }
+  async enter(v) {
+    const { user } = await call('enter', v);
+    keep('jd-me', { name: user.name, icon: v.icon });
+    return user;
+  }
+  async saveProfile(v) {
+    const { user } = await call('profile', v);
+    const old = recall('jd-me', null)?.icon;
+    keep('jd-me', { name: user.name, icon: v.icon.kind === 'photo' && !v.icon.data ? old : v.icon }); // 写真を変えていないときは data がない
+    return user;
+  }
+  // 自作マップは端末の中だけに置く。部屋で選ぶと、その部屋の全員に送られる
+  async maps() { return recall('jd-maps', []); }
+  async saveMap(raw) {
+    const list = putMap(recall('jd-maps', []), raw);
+    if (!keep('jd-maps', list)) throw new Error('この端末に保存できませんでした。空き容量か、プライベートブラウズになっていないかを確かめてください');
+    return list[0];
+  }
+  async deleteMap(id) { keep('jd-maps', recall('jd-maps', []).filter((m) => m.id !== id)); }
+  adminLogin(v) { return call('admin/login', v).then((r) => r.user); }
+  adminLogout() { return call('admin/logout', {}).then((r) => r.user); }
   adminStamps() { return call('admin/stamps').then((r) => r.stamps); }
   addStamp(v) { return call('admin/stamps', v).then((r) => r.stamps); }
   setStamp(id, active) { return call('admin/stamps/active', { id, active }).then((r) => r.stamps); }
@@ -70,22 +100,20 @@ export class LocalBackend {
   }
   keep() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 容量不足など */ } }
   async me() { return this.data.user; }
-  async register(v) { return this.saveProfile(v); }
-  async logout() { this.data.user = null; this.keep(); }
+  async enter(v) { return this.saveProfile(v); }
   async saveProfile({ name, icon }) {
     const old = this.data.user?.icon;
     const pic = icon?.kind === 'photo' ? (icon.data ? { kind: 'photo', url: icon.data } : old) : cleanFace(icon);
-    this.data.user = { id: 'me', login: '', name: name.trim().slice(0, 8), icon: pic, admin: true };
+    this.data.user = { id: 'me', name: name.trim().slice(0, 8), icon: pic, admin: true };
     this.keep();
     this.room?.rename('me', this.data.user);
     return this.data.user;
   }
   async maps() { return this.data.maps; }
   async saveMap(raw) {
-    const map = cleanMap(raw);
-    this.data.maps = [map, ...this.data.maps.filter((m) => m.id !== map.id)];
+    this.data.maps = putMap(this.data.maps, raw);
     this.keep();
-    return map;
+    return this.data.maps[0];
   }
   async deleteMap(id) { this.data.maps = this.data.maps.filter((m) => m.id !== id); this.keep(); }
   async adminStamps() { return this.data.stamps; }
