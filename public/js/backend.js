@@ -14,7 +14,7 @@ async function call(path, body) {
 }
 
 export class OnlineBackend {
-  me() { return call('me').then((r) => r.user); }
+  me() { return call('me').then((r) => { this.notice = r.notice; return r.user; }); }
   register(v) { return call('register', v).then((r) => r.user); }
   login(v) { return call('login', v).then((r) => r.user); }
   logout() { return call('logout', {}); }

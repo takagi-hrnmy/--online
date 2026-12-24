@@ -58,12 +58,12 @@ function decodePhoto(url, max = PHOTO_MAX) {
   return { body, type: `image/${m[1]}` };
 }
 
-export function createApi(store, { trustProxy = false, onProfile = () => {}, onLogout = () => {}, onStamps = () => {}, admins = [] } = {}) {
+export function createApi(store, { trustProxy = false, onProfile = () => {}, onLogout = () => {}, onStamps = () => {}, admins = [], notice = '' } = {}) {
   const isAdmin = (u) => !!u && admins.includes(u.login);
   const view = (u) => u && { ...u, admin: isAdmin(u) };
   const perIp = new Limiter(60, 15 * 60e3);
   const perLogin = new Limiter(10, 15 * 60e3);
-  const ipOf = (req) => (trustProxy && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || req.socket.remoteAddress;
+  const ipOf = (req) => (trustProxy && req.headers['x-forwarded-for']?.split(',').at(trustProxy === 'first' ? 0 : -1).trim()) || req.socket.remoteAddress;
 
   const cookie = (req, token, maxAge) => {
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
@@ -113,7 +113,7 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
       if (me) { store.closeSession(t); onLogout(me.id); }
       return { body: {}, cookie: cookie(req, '', 0) };
     },
-    'GET /api/me': async (req) => ({ body: { user: view(store.bySession(sessionToken(req))) } }),
+    'GET /api/me': async (req) => ({ body: { user: view(store.bySession(sessionToken(req))), notice } }),
   };
   const locked = {
     'POST /api/profile': async (req, me) => {

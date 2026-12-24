@@ -26,8 +26,13 @@ const MAX_ROOMS = 500;
 const EMPTY_MS = 10 * 60 * 1000; // 全員が切断してから部屋を消すまで
 const rng = () => randomInt(2 ** 32) / 2 ** 32;
 
-export function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], roomOptions = {} } = {}) {
+export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', notice = '', roomOptions = {} } = {}) {
   const store = new Store(db);
+  const adminLogins = admins.map((a) => a.trim().toLowerCase()).filter((a) => /^[a-z0-9_]{3,20}$/.test(a));
+  if (adminPassword) {
+    if (adminPassword.length < 12) throw new Error('ADMIN_PASSWORD は12文字以上にしてください');
+    for (const login of adminLogins) await store.ensureAdmin(login, adminPassword);
+  }
   const rooms = new Map(); // 部屋番号 → {room, emptyTimer}
   const seats = new Map(); // ユーザーid → {code, ws}
 
@@ -35,7 +40,8 @@ export function startServer({ port = 0, db = ':memory:', trustProxy = false, adm
 
   const api = createApi(store, {
     trustProxy,
-    admins: admins.map((a) => a.trim().toLowerCase()).filter(Boolean),
+    admins: adminLogins,
+    notice,
     onStamps: () => { stamps = store.stamps(); for (const ws of wss.clients) if (ws.user) put(ws, { type: 'stamps', list: stamps }); },
     onProfile: (user) => rooms.get(seats.get(user.id)?.code)?.room.rename(user.id, user),
     onLogout: (id) => { for (const ws of wss.clients) if (ws.user === id) ws.close(4003, 'logout'); },
@@ -218,7 +224,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     port: Number(process.env.PORT) || 3000,
     db: join(dir, 'jinsei.db'),
     admins: (process.env.ADMIN_LOGINS ?? '').split(','),
-    trustProxy: process.env.TRUST_PROXY === '1',
+    adminPassword: process.env.ADMIN_PASSWORD ?? '',
+    notice: process.env.NOTICE ?? '',
+    trustProxy: { 1: 'last', last: 'last', first: 'first' }[process.env.TRUST_PROXY] ?? false,
   });
   console.log(`${TITLE}: http://localhost:${port}`);
 }

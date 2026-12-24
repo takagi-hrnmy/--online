@@ -44,6 +44,7 @@ function auth(mode = 'register') {
   const isNew = mode === 'register';
   show('auth', `${HERO}<main class="panel">
     ${ONLINE ? `<div class="tabs"><button data-m="register" aria-pressed="${isNew}">はじめて</button><button data-m="login" aria-pressed="${!isNew}">ログイン</button></div>` : ''}
+    ${backend.notice ? `<p class="notice">${esc(backend.notice)}</p>` : ''}
     <form id="auth">${isNew ? `<label>名前（8文字まで）<input id="a-name" maxlength="8" autocomplete="nickname" required></label><p class="lab">アイコン</p><div id="a-icon"></div>` : ''}
       ${ONLINE ? `<label>ログインID（半角の英数字と_）<input id="a-login" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required></label>
       <label>パスワード（8文字以上）<input id="a-pass" type="password" autocomplete="${isNew ? 'new-password' : 'current-password'}" minlength="8" maxlength="100" required></label>` : ''}

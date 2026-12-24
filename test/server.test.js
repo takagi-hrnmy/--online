@@ -181,3 +181,14 @@ test('チャットとスタンプが全員に届き、管理者が足したス�
     assert.equal((await b2.wait((m) => m.type === 'chatlog')).list.length, 2);
   } finally { srv.close(); }
 });
+
+test('管理者のパスワードを決めておくと、他人がそのIDを取れない', async () => {
+  const srv = await startServer({ admins: ['Boss_1'], adminPassword: 'nagai-himitsu-1', notice: 'お知らせ', trustProxy: 'first' });
+  try {
+    assert.equal((await post(srv, 'register', { login: 'boss_1', password: 'yokodori-99', name: 'x' })).status, 409);
+    const r = await post(srv, 'login', { login: 'boss_1', password: 'nagai-himitsu-1' });
+    assert.equal((await r.json()).user.admin, true);
+    assert.equal((await (await fetch(`http://localhost:${srv.port}/api/me`)).json()).notice, 'お知らせ');
+  } finally { srv.close(); }
+  await assert.rejects(startServer({ admins: ['boss_1'], adminPassword: 'short' }));
+});

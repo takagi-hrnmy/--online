@@ -1,0 +1,22 @@
+# Renderの無料プランで公開するための設定。
+# 無料プランは再起動や休止のたびに、登録したユーザー・マップ・スタンプが消える。
+services:
+  - type: web
+    name: jinsei-game-online
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: first
+      - key: NOTICE
+        value: お試し公開中です。しばらく使われないと、登録した内容と自作マップが消えます。消えたときは、もう一度登録してください。
+      - key: ADMIN_LOGINS # 管理者のログインID(半角の英数字と_で3〜20文字)
+        sync: false
+      - key: ADMIN_PASSWORD # 管理者のパスワード(12文字以上)
+        sync: false

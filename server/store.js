@@ -55,6 +55,14 @@ export class Store {
     return id;
   }
 
+  // 決まったIDとパスワードの管理者を用意する。データが消えたあとに他人がそのIDを取れないようにするため。
+  async ensureAdmin(login, password) {
+    const id = await this.register(login, password, '管理者', null);
+    if (id) return;
+    const salt = randomBytes(16);
+    this.run('UPDATE users SET salt = ?, pass = ? WHERE login = ?', salt, await hash(password, salt), login);
+  }
+
   async check(login, password) {
     const u = this.one('SELECT id, salt, pass FROM users WHERE login = ?', login);
     // 存在しないIDでも同じだけ計算し、応答時間でIDの有無が分からないようにする
