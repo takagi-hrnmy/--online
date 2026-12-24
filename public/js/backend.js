@@ -6,7 +6,7 @@ import { cleanFace, FIRST_STAMPS } from '../shared/faces.js';
 async function call(path, body) {
   let res;
   try {
-    res = await fetch(`/api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    res = await fetch(`/api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout?.(90000) });
   } catch { throw new Error('サーバーにつながりません。通信の状態を確かめてください'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error ?? 'うまくいきませんでした'), { status: res.status });

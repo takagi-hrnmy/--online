@@ -54,9 +54,11 @@ function auth(mode = 'register') {
   for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => auth(b.dataset.m);
   $('#auth').onsubmit = (e) => {
     e.preventDefault();
-    const v = { login: $('#a-login')?.value, password: $('#a-pass')?.value, ...(isNew && { name: $('#a-name').value, icon: pick.value() }) };
-    if (isNew && !v.name.trim()) { toast('名前を入れてください'); return; }
-    attempt(async () => { user = await (isNew ? backend.register(v) : backend.login(v)); start(); }, $('#auth .btn:last-child'));
+    if (isNew && !$('#a-name').value.trim()) { toast('名前を入れてください'); return; }
+    attempt(async () => {
+      const v = { login: $('#a-login')?.value, password: $('#a-pass')?.value, ...(isNew && { name: $('#a-name').value, icon: pick.value() }) };
+      user = await (isNew ? backend.register(v) : backend.login(v)); start();
+    }, $('#auth .btn:last-child'));
   };
 }
 
