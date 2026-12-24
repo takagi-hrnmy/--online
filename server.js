@@ -7,6 +7,7 @@ import { randomInt } from 'node:crypto';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { TITLE } from './public/shared/title.js';
 import { Room } from './public/shared/room.js';
 import { Store } from './server/store.js';
 import { createApi, sameOrigin, sessionToken } from './server/api.js';
@@ -62,6 +63,7 @@ export function startServer({ port = 0, db = ':memory:', trustProxy = false, adm
         if (!file.startsWith(PUBLIC + sep)) throw new Error('outside');
         body = await readFile(file);
         type = MIME[extname(file)] ?? 'application/octet-stream';
+        if (/\.(html|webmanifest)$/.test(file)) body = body.toString().replaceAll('{{TITLE}}', TITLE);
       }
       res.writeHead(200, { ...HEADERS, 'Content-Type': type, 'Cache-Control': cache });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -218,5 +220,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     admins: (process.env.ADMIN_LOGINS ?? '').split(','),
     trustProxy: process.env.TRUST_PROXY === '1',
   });
-  console.log(`じんせいドライブ: http://localhost:${port}`);
+  console.log(`${TITLE}: http://localhost:${port}`);
 }

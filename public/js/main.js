@@ -1,4 +1,5 @@
 // 画面の切りかえ: ログイン → ホーム → ロビー → ゲーム。マップ作成と管理画面もここから開く。
+import { TITLE, TITLE_LINES } from '../shared/title.js';
 import { ONLINE } from './config.js';
 import { LocalBackend, OnlineBackend } from './backend.js';
 import { cleanMap, LIMITS } from '../shared/map.js';
@@ -34,7 +35,7 @@ function show(name, html) {
   screen = name; app.onclick = null; app.onchange = null; app.innerHTML = html;
   scrollTo(0, 0);
 }
-const HERO = `<div class="hero"><div class="sun"></div><h1>じんせい<br>ドライブ</h1><div class="herowheel">${wheelHtml()}</div>
+const HERO = `<div class="hero"><div class="sun"></div><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><div class="herowheel">${wheelHtml()}</div>
   <div class="cast">${[['cat', 0], ['frog', 5], ['girl', 2], ['panda', 1], ['robot', 4]].map(([f, i]) => `<i style="--c:${COLORS[i]}">${iconHtml({ kind: 'face', face: f, back: ['#ffd21f', '#ff8fb3', '#7fd3f7', '#ffab5e', '#c7a6f5', '#ffffff'][i] })}</i>`).join('')}</div></div>`;
 
 // ---- 登録とログイン ----
@@ -158,8 +159,8 @@ function lobbyScreen() {
       chat: () => room.chat.open(true), map: chooseMap, look: () => lookMap(room.map),
       keep: () => attempt(async () => { await backend.saveMap({ ...room.map, id: newId() }); toast('自分のマップに保存しました'); }),
       share: async () => {
-        const text = `じんせいドライブで遊ぼう！ 部屋番号は ${room.code}`;
-        try { if (navigator.share) await navigator.share({ title: 'じんせいドライブ', text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('招待リンクをコピーしました'); } } catch (err) {
+        const text = `${TITLE} で遊ぼう！ 部屋番号は ${room.code}`;
+        try { if (navigator.share) await navigator.share({ title: TITLE, text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('招待リンクをコピーしました'); } } catch (err) {
           if (err.name !== 'AbortError') sheet({ title: '招待リンク', body: `<p>この文字をコピーして送ってください。</p><input readonly value="${esc(url)}">` });
         }
       },

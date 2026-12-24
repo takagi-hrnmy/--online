@@ -12,11 +12,12 @@ export class GameView {
   constructor(root, { map, msg, chat, send, leave }) {
     Object.assign(this, { root, send, leave, map, chat });
     this.queue = []; this.running = false; this.angle = 0; this.dead = false;
+    this.active = msg.game.phase === 'over' ? -1 : msg.game.turn;
     root.innerHTML = `<div class="game">
       <header class="top"><div class="chips" role="group" aria-label="プレイヤー"></div>
         <div class="tools"><button data-do="chat" class="chatbtn">チャット<span class="badge" hidden></span></button><button data-do="mute"></button><button data-do="quit">退出</button></div></header>
       <div class="stage"><div class="board" tabindex="-1"></div>
-        <div class="spinbox" hidden>${wheelHtml()}<p class="why"></p></div><div class="cardbox" hidden></div><div id="bubbles"></div></div>
+        <div class="spinbox" hidden>${wheelHtml()}<p class="why"></p></div><div class="cardbox" hidden></div></div>
       <footer class="dock"></footer></div>`;
     $('.game', root).append(chat.el);
     this.apply(msg);

@@ -105,7 +105,7 @@ export function boardSvg(board) {
   }
   const d = spaces.flatMap((s) => s.next.map((n) => roadPath(s, spaces[n]))).join('');
   const names = zones.map((z) => (z.name ? `<g transform="translate(200 ${z.y0 + 98})"><rect x="-84" y="-17" width="168" height="30" rx="15" fill="#fff"/><text y="4.5" text-anchor="middle" font-size="15" font-weight="900" fill="#2b2440">${esc(z.name)}</text></g>` : '')).join('');
-  return `<svg viewBox="0 -${TOP} 400 ${height + TOP}" class="land" font-family="'M PLUS Rounded 1c',sans-serif">${ground}${deco}
+  return `<svg viewBox="0 -${TOP} 400 ${height + TOP}" class="land" font-family="Jost,'Zen Kaku Gothic New','Hiragino Sans',sans-serif">${ground}${deco}
     <path d="${d}" fill="none" stroke="#1b1533" stroke-opacity=".2" stroke-width="42" stroke-linejoin="round" transform="translate(0 4)"/>
     <path d="${d}" fill="none" stroke="#5a5f78" stroke-width="40" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="9 8"/>${views}${names}${spaces.map(tileSvg).join('')}</svg>`;
