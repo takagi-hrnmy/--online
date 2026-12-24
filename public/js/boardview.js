@@ -263,7 +263,7 @@ const MAX = 1.8; // いちばん大きくしたときの倍率
 // 指やマウスで動かせる盤面。players を渡すとコマを置く。
 // k は盤面の1に対する画面のpx。whole は全体を映しているとき、free は見る人が自分で動かしているとき
 export class BoardView {
-  constructor(el, map, onTile, { whole = false, from } = {}) {
+  constructor(el, map, onTile, { whole = false, from, onPiece } = {}) {
     this.board = buildBoard(map);
     this.el = el;
     el.innerHTML = `<div class="sheet">${boardSvg(this.board)}<div class="grain"></div><div class="pieces"></div></div>`;
@@ -295,7 +295,8 @@ export class BoardView {
       if (this.whole) { // 全体を見ているときは、触ったところへ寄る
         const [x, y] = g && e.type === 'keydown' ? [this.board.spaces[g.dataset.space].x, this.board.spaces[g.dataset.space].y] : this.unit(e.clientX, e.clientY);
         this.whole = false; this.zoom(this.usual()); this.center(x, y); this.loose();
-      } else if (g) onTile?.(this.board.spaces[g.dataset.space]);
+      } else if (onPiece && e.type === 'click' && this.pieceAt(e.clientX, e.clientY) >= 0) onPiece(this.pieceAt(e.clientX, e.clientY));
+      else if (g) onTile?.(this.board.spaces[g.dataset.space]);
     };
     el.addEventListener('click', open);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
@@ -408,6 +409,16 @@ export class BoardView {
     this.zoom(Math.min(MAX, k));
     this.pin(...at, cx, cy);
     this.loose();
+  }
+
+  // 触ったところにあるコマの番号。重なっているときは手前のもの
+  pieceAt(x, y) {
+    let hit = -1;
+    this.pieces.forEach((el, i) => {
+      const r = el.querySelector('i').getBoundingClientRect();
+      if (Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) <= r.width / 2 + 3 && (hit < 0 || Number(el.style.zIndex) >= Number(this.pieces[hit].style.zIndex))) hit = i;
+    });
+    return hit;
   }
 
   setPlayers(players) {

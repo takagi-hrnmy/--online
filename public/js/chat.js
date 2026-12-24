@@ -19,6 +19,7 @@ export class Chat {
     this.log = $('.log', this.el);
     // 削除されたスタンプの画像は、もう読み込めない
     this.log.addEventListener('error', (e) => { const s = e.target.closest?.('.stamp'); if (s) s.outerHTML = '<p>（削除されたスタンプ）</p>'; }, true);
+    this.log.onclick = (e) => { const b = e.target.closest('[data-who]'); if (b) this.onWho?.(b.dataset.who); };
     $('form', this.el).onsubmit = (e) => {
       e.preventDefault();
       const i = $('input', this.el);
@@ -42,7 +43,7 @@ export class Chat {
 
   row(l) {
     const mine = l.from === this.me;
-    return `<div class="line${mine ? ' mine' : ''}" style="--c:${COLORS[l.color]}"><span class="who">${iconHtml(l.icon)}</span><div><small>${esc(l.name)}</small>${l.stamp ? stampHtml(l.stamp) : textHtml(l)}</div></div>`;
+    return `<div class="line${mine ? ' mine' : ''}" style="--c:${COLORS[l.color]}"><button type="button" class="who" data-who="${esc(l.from ?? '')}" aria-label="${esc(l.name)}さんのプロフィール">${iconHtml(l.icon)}</button><div><small>${esc(l.name)}</small>${l.stamp ? stampHtml(l.stamp) : textHtml(l)}</div></div>`;
   }
 
   load(list) {

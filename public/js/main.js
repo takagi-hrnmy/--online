@@ -11,8 +11,8 @@ import { Chat } from './chat.js';
 import { openEditor } from './editor.js';
 import { openGacha } from './gacha.js';
 import { GameView } from './game.js';
-import { openProfile } from './profile.js';
-import { collect, purse } from './purse.js';
+import { openPlayer, openProfile, showCard } from './profile.js';
+import { collect, myCard, purse } from './purse.js';
 import { BACKS } from '../shared/faces.js';
 import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
 import { setVolume, sfx, volume } from './sfx.js';
@@ -135,15 +135,17 @@ function onMessage(m) {
       if (room) { toast('部屋は終わっていました'); room = null; home(); } else if (screen === 'load') home();
       break;
     case 'welcome':
-      if (room?.code !== m.code || !ONLINE) { room = { code: m.code, you: m.id, chat: new Chat((x) => { const ok = backend.send(x); if (!ok) toast('再接続中です。少し待ってください'); return ok; }, m.id) }; room.chat.setStamps(stamps); }
+      if (room?.code !== m.code || !ONLINE) { room = { code: m.code, you: m.id, chat: new Chat((x) => { const ok = backend.send(x); if (!ok) toast('再接続中です。少し待ってください'); return ok; }, m.id) }; room.chat.setStamps(stamps); room.chat.onWho = who; }
+      backend.send({ type: 'card', card: myCard() });
       break;
+    case 'card': showCard(m); break;
     case 'map': if (room) { room.map = m.map; if (screen === 'lobby') lobby(); } break;
     case 'chatlog': room?.chat.load(m.list); break;
     case 'chat': room?.chat.add(m.line); break;
     case 'room': case 'state':
       if (!room) return;
       room.msg = m;
-      if (m.prize) collect(m.prize);
+      if (m.prize && collect(m.prize)) backend.send({ type: 'card', card: myCard() });
       if (!m.game) { if (screen !== 'lobby') lobbyScreen(); lobby(); } else if (view) view.update(m); else playScreen(m);
       break;
     case 'error':
@@ -154,6 +156,12 @@ function onMessage(m) {
   }
 }
 const tell = (m) => { if (!backend.send(m)) { toast('再接続中です。少し待ってください'); return false; } return true; };
+// 同じ部屋の人のアイコンを押したとき
+function who(id) {
+  const i = room.msg?.members.findIndex((m) => m.id === id) ?? -1;
+  if (i < 0) { toast('この人は、もう部屋にいません'); return; }
+  if (view) view.profile(i); else openPlayer({ member: room.msg.members[i], mine: id === room.you, ask: (x) => tell({ type: 'look', id: x }) });
+}
 function leaveRoom() { if (!tell({ type: 'leave' })) return; room = null; home(); }
 
 function playScreen(m) {
@@ -221,7 +229,7 @@ function lobbyScreen() {
     const url = `${location.origin}/?room=${room.code}`;
     ({
       start: () => tell({ type: 'start' }), cpu: () => tell({ type: 'cpu' }), kick: () => tell({ type: 'kick', id: b.dataset.id }), leave: leaveRoom,
-      chat: () => room.chat.open(true), map: chooseMap, look: () => lookMap(room.map),
+      chat: () => room.chat.open(true), who: () => who(b.dataset.id), map: chooseMap, look: () => lookMap(room.map),
       keep: () => attempt(async () => { await backend.saveMap({ ...room.map, id: newId() }); toast('自分のマップに保存しました'); }),
       share: async () => {
         const text = `${TITLE} で遊ぼう！ 部屋番号は ${room.code}`;
@@ -240,7 +248,7 @@ function lobby() {
   $('#lobby-main').innerHTML = `<header class="bar"><button class="btn ghost small" data-l="leave">部屋を出る</button><button class="btn small chatbtn" data-l="chat">チャット<span class="badge" hidden></span></button>${GEAR}</header>
     ${ONLINE ? `<div class="code"><small>部屋番号</small><strong>${room.code.slice(0, 3)} ${room.code.slice(3)}</strong><button class="btn yellow" data-l="share">友だちを招待</button></div>` : ''}
     <h2>参加者 ${msg.members.length} / ${MAX_PLAYERS}</h2>
-    <ul class="seats">${msg.members.map((p) => `<li class="${p.online ? '' : 'off'}" style="--c:${COLORS[p.color]}"><i>${iconHtml(p.icon)}</i><b>${esc(p.name)}</b><small>${p.id === msg.host ? '部屋主' : p.cpu ? 'CPU' : p.online ? (p.id === msg.you ? '自分' : '') : '切断中'}</small>${isHost && p.cpu ? `<button data-l="kick" data-id="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ''}</li>`).join('')}
+    <ul class="seats">${msg.members.map((p) => `<li class="${p.online ? '' : 'off'}" style="--c:${COLORS[p.color]}"><button class="whobtn" data-l="who" data-id="${esc(p.id)}"><i>${iconHtml(p.icon)}</i><b>${esc(p.name)}</b></button><small>${p.id === msg.host ? '部屋主' : p.cpu ? 'CPU' : p.online ? (p.id === msg.you ? '自分' : '') : '切断中'}</small>${isHost && p.cpu ? `<button data-l="kick" data-id="${esc(p.id)}" aria-label="${esc(p.name)}を外す">×</button>` : ''}</li>`).join('')}
       ${isHost && msg.members.length < MAX_PLAYERS ? '<li class="plus"><button data-l="cpu">CPU<br>追加</button></li>' : ''}</ul>
     <h2>マップ</h2>${mapCard(map, `<div class="row"><button class="btn small ghost" data-l="look">見る</button>${isHost ? '<button class="btn small" data-l="map">変更</button>' : map.id.startsWith('preset-') ? '' : '<button class="btn small ghost" data-l="keep">保存する</button>'}</div>`)}
     ${isHost ? `<button class="btn big red wide" data-l="start"${msg.members.length < 2 ? ' disabled' : ''}>${msg.members.length < 2 ? 'あと1人で始められます' : 'ゲームをはじめる'}</button>` : '<p class="waitnote">部屋主が始めるのを待っています</p>'}`;

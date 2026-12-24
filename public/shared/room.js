@@ -2,6 +2,7 @@
 import { BACKS, FACES, FIRST_STAMPS } from './faces.js';
 import { PRESETS } from './presets.js';
 import { buildBoard, cleanMap } from './map.js';
+import { cleanCard } from './record.js';
 import { prizeOf } from './wear.js';
 import { act, autoAction, createGame, eventsMs, MAX_PLAYERS } from './engine.js';
 
@@ -158,6 +159,16 @@ export class Room {
         const text = [...raw.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()].slice(0, CHAT_MAX).join('');
         return text ? this.say(id, { text }) : null;
       }
+      case 'card': { // 成績は端末にあるので、部屋に入ったときに本人の画面から届く
+        const m = this.members.find((x) => x.id === id);
+        if (m) m.card = cleanCard(msg.card);
+        return null;
+      }
+      case 'look': {
+        const m = this.members.find((x) => x.id === msg.id);
+        if (m) this.send(id, { type: 'card', id: m.id, card: m.card ?? null });
+        return null;
+      }
       case 'again':
         if (!isHost) return '部屋主だけができます';
         if (this.game?.phase !== 'over') return 'まだゲーム中です';
@@ -205,7 +216,7 @@ export class Room {
 
   snapshot(id, events = []) {
     return {
-      type: 'state', code: this.code, you: id, host: this.host, members: this.members.map(({ said, ...m }) => m),
+      type: 'state', code: this.code, you: id, host: this.host, members: this.members.map(({ said, card, ...m }) => m),
       game: this.game, events, left: this.deadline ? this.deadline - Date.now() : 0,
       prize: this.prizes?.get(id) ?? null,
     };

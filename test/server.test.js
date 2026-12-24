@@ -299,6 +299,11 @@ test('飾りは相手にも届き、ゲームが終わると全財産に入る�
     const said = b.wait((m) => m.type === 'chat');
     a.send({ type: 'chat', text: 'やあ' });
     assert.equal((await said).line.bubble, 'gold');
+    assert.equal((await b.ask({ type: 'look', id: a.user.id }, (m) => m.type === 'card')).card, null);
+    a.send({ type: 'card', card: { record: { friends: { ranks: [3, 1] } }, frame: 2, money: 5 } });
+    a.send({ type: 'chat', text: '届いた' }); await b.wait((m) => m.type === 'chat');
+    const { card } = await b.ask({ type: 'look', id: a.user.id }, (m) => m.type === 'card');
+    assert.deepEqual([card.record.friends.ranks[0], card.frame, card.money], [3, 2, undefined]);
     const { room } = srv.rooms.get(code);
     const ends = [a, b].map((c) => c.wait((m) => m.type === 'state' && m.game.phase === 'over', 20000));
     a.send({ type: 'start' });

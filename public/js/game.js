@@ -6,6 +6,7 @@ import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml, wheelHtml } from
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { sfx } from './sfx.js';
 import { bubbleClass } from './chat.js';
+import { openPlayer } from './profile.js';
 import { purse } from './purse.js';
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -23,7 +24,7 @@ export class GameView {
       <footer class="dock"></footer></div>`;
     $('.game', root).append(chat.el);
     this.apply(msg);
-    this.board = new BoardView($('.board', root), map, (s) => this.about(s));
+    this.board = new BoardView($('.board', root), map, (s) => this.about(s), { onPiece: (i) => this.profile(i) });
     this.board.setPlayers(this.g.players.map((p, i) => ({ ...p, icon: this.members[i].icon, me: i === this.mine })));
     this.board.placeAll(this.g.players.map((p) => p.pos));
     this.shown = this.g.players.map((p) => p.cash);
@@ -212,7 +213,7 @@ export class GameView {
     const go = {
       spin: () => { if (this.g.phase === 'spin') this.act({ type: 'spin' }); else if (this.g.phase === 'choice' && this.g.turn === this.mine && !this.running) this.choice(); },
       choose: () => this.choice(),
-      hand: () => this.profile(this.mine),
+      hand: () => this.profile(this.mine, 'hand'),
       repay: () => this.act({ type: 'repay' }),
       results: () => this.results(),
       chat: () => this.chat.open(true),
@@ -260,7 +261,8 @@ export class GameView {
     sheet({ title: s.title, body: `<p class="kind" style="--t:${tileColor(s)}">${esc(tileMark(s))}</p><p>${esc(s.text || 'とくに説明はありません。')}</p>` });
   }
 
-  profile(i) {
+  // 名札やコマを押したとき。相手ならプロフィール、自分なら手持ちから見せる
+  profile(i, first = i === this.mine ? 'hand' : 'card') {
     const p = this.g.players[i];
     const hand = [
       ...(p.job ? [playCard({ kind: 'job', ...p.job })] : []), ...p.houses.map((id) => playCard({ kind: 'house', id })),
@@ -269,7 +271,7 @@ export class GameView {
     const rows = [['所持金', usd(this.shown[i])], ['約束手形', p.notes ? `${p.notes}枚（決算日に${usd(p.notes * RULES.noteDue)}返済）` : 'なし'], ['職業', jobOf(p)?.name ?? 'なし（日雇い）'],
       ['同乗者', riders(p) ? [p.married && '結婚相手', p.kids && `子ども${p.kids}人`, p.pets && `犬${p.pets}匹`].filter(Boolean).join('、') : 'なし'],
       ['株券', `${p.shares}枚`], ['保険証券', p.insurance.map((x) => INSURANCE[x].name).join('、') || 'なし']];
-    sheet({ title: i === this.mine ? '手持ち' : `${p.name}さんの手持ち`, body: `${hand.length ? `<div class="hand">${hand.join('')}</div>` : ''}<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => { this.board.track(); this.board.focus(p.pos); } });
+    openPlayer({ member: this.members[i], mine: i === this.mine, first, ask: (id) => this.send({ type: 'look', id }), hand: `${hand.length ? `<div class="hand">${hand.join('')}</div>` : ''}<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => { this.board.track(); this.board.focus(p.pos); } });
   }
 
   results() {
