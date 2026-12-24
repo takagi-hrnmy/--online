@@ -5,10 +5,13 @@ import { LocalBackend, OnlineBackend } from './backend.js';
 import { cleanMap, LIMITS } from '../shared/map.js';
 import { PRESETS } from '../shared/presets.js';
 import { MAX_PLAYERS } from '../shared/engine.js';
+import { usd } from '../shared/catalog.js';
 import { BoardView, tileMark } from './boardview.js';
 import { Chat } from './chat.js';
 import { openEditor } from './editor.js';
+import { openGacha } from './gacha.js';
 import { GameView } from './game.js';
+import { collect, purse } from './purse.js';
 import { BACKS } from '../shared/faces.js';
 import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
 import { setVolume, sfx, volume } from './sfx.js';
@@ -139,6 +142,7 @@ function onMessage(m) {
     case 'room': case 'state':
       if (!room) return;
       room.msg = m;
+      if (m.prize) collect(m.prize);
       if (!m.game) { if (screen !== 'lobby') lobbyScreen(); lobby(); } else if (view) view.update(m); else playScreen(m);
       break;
     case 'error':
@@ -162,18 +166,24 @@ function home() {
     <button class="me" data-h="profile">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>名前とアイコンを変える</small></span></button>
     <button class="btn big red wide" data-h="create">${ONLINE ? '部屋をつくる' : 'CPUと遊ぶ'}</button>
     ${ONLINE ? `<form id="join"><label>友だちの部屋に入る<span class="joinrow"><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6けたの部屋番号" value="${invited}" autocomplete="off"><button class="btn big yellow">入る</button></span></label></form>` : ''}
+    <button class="btn big gachabtn wide" data-h="gacha"><span>ガチャ<small>全財産 ${usd(purse().money)}</small></span></button>
     <div class="row"><button class="btn" data-h="maps">マップをつくる</button><button class="btn" data-h="rules">遊び方</button></div>
   </main>`);
   app.onclick = async (e) => {
     const b = e.target.closest('[data-h]');
     if (!b) return;
-    ({ create: () => tell({ type: 'create' }), profile, maps: mapsScreen, rules })[b.dataset.h]();
+    ({ create: () => tell({ type: 'create' }), profile, gacha, maps: mapsScreen, rules })[b.dataset.h]();
   };
   if (ONLINE) $('#join').onsubmit = (e) => {
     e.preventDefault();
     const code = $('#j-code').value.normalize('NFKC').replace(/\D/g, '');
     if (code.length === 6) tell({ type: 'join', code }); else toast('部屋番号は6けたの数字です');
   };
+}
+
+function gacha() {
+  show('gacha', '');
+  openGacha(app, user, { gear: GEAR, exit: home, wear: (w) => attempt(async () => { user = await backend.saveWear(w); return user; }) });
 }
 
 function profile() {

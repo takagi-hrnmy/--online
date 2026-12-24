@@ -441,12 +441,12 @@ export class BoardView {
   }
 
   // コマから小さな吹き出しを出す。コマが画面の外にいるときは、いる方向のふちにアイコンつきで出す
-  say(i, icon, html, ms) {
+  say(i, icon, html, ms, look = '') {
     const stage = this.el.parentElement;
     this.talk ??= new Map();
     this.talk.get(i)?.remove();
     const b = document.createElement('div');
-    b.className = 'say-pop'; b.style.setProperty('--c', getComputedStyle(this.pieces[i]).getPropertyValue('--c'));
+    b.className = `say-pop ${look}`; b.style.setProperty('--c', getComputedStyle(this.pieces[i]).getPropertyValue('--c'));
     b.setAttribute('aria-hidden', 'true');
     b.innerHTML = `<span class="from">${icon}</span><div class="words">${html}</div><s></s>`;
     stage.append(b);

@@ -2,6 +2,7 @@
 import { BACKS, FACES, FIRST_STAMPS } from './faces.js';
 import { PRESETS } from './presets.js';
 import { buildBoard, cleanMap } from './map.js';
+import { prizeOf } from './wear.js';
 import { act, autoAction, createGame, eventsMs, MAX_PLAYERS } from './engine.js';
 
 const CPU_NAMES = ['しぐれ', 'こむぎ', 'まめた', 'あられ', 'すばる', 'つむぎ', 'ひなた'];
@@ -13,9 +14,10 @@ export class Room {
     Object.assign(this, { code, send, turnMs, awayMs, cpuMs, rng, speed, stamps });
     this.chat = []; // {n, from, name, icon, color, text または stamp}
     this.chatCount = 0;
-    this.members = []; // {id, name, icon, color, cpu, online}
+    this.members = []; // {id, name, icon, bubble, color, cpu, online}
     this.host = null;
     this.game = null;
+    this.prizes = null; // ゲームが終わったとき、それぞれの全財産に入る額
     this.timer = null;
     this.setMap(PRESETS[0]);
     this.busyUntil = 0;
@@ -34,10 +36,10 @@ export class Room {
 
   sendMap(id) { this.send(id, { type: 'map', map: this.map }); }
 
-  join(id, { name, icon }) {
+  join(id, { name, icon, bubble }) {
     if (this.game) return 'この部屋はもうゲームが始まっています';
     if (this.members.length >= MAX_PLAYERS) return 'この部屋は満員です';
-    this.members.push({ id, name: this.uniqueName(name), icon, color: this.freeColor(), cpu: false, online: true });
+    this.members.push({ id, name: this.uniqueName(name), icon, bubble, color: this.freeColor(), cpu: false, online: true });
     this.host ??= id;
     this.sendMap(id);
     this.sendChat(id);
@@ -66,18 +68,18 @@ export class Room {
     if (m.said.length >= 6) return '少し間をあけて送ってください';
     m.said.push(now);
     this.chatCount += 1;
-    const line = { n: this.chatCount, from: id, name: m.name, icon: m.icon, color: m.color, ...body };
+    const line = { n: this.chatCount, from: id, name: m.name, icon: m.icon, bubble: m.bubble, color: m.color, ...body };
     this.chat.push(line);
     if (this.chat.length > CHAT_KEEP) this.chat.shift();
     this.cast({ type: 'chat', line });
     return null;
   }
 
-  // ゲーム中は名前を変えず、アイコンだけ反映する
-  rename(id, { name, icon }) {
+  // 名前、アイコン、吹き出しの変更をすぐ反映する
+  rename(id, { name, icon, bubble }) {
     const m = this.members.find((x) => x.id === id);
     if (!m) return;
-    m.icon = icon;
+    m.icon = icon; m.bubble = bubble;
     if (m.name !== name) { m.name = ''; m.name = this.uniqueName(name); }
     const p = this.game?.players.find((x) => x.id === id);
     if (p) p.name = m.name;
@@ -158,7 +160,7 @@ export class Room {
         if (!isHost) return '部屋主だけができます';
         if (this.game?.phase !== 'over') return 'まだゲーム中です';
         this.close();
-        this.game = null;
+        this.game = null; this.prizes = null;
         this.members = this.members.filter((m) => m.cpu || m.online);
         this.lobby();
         return null;
@@ -177,6 +179,10 @@ export class Room {
   }
 
   push(events) {
+    if (this.game.phase === 'over' && !this.prizes) {
+      const game = Math.random().toString(36).slice(2, 12);
+      this.prizes = new Map(this.game.result.map((r) => [this.members[r.p].id, { id: game, n: prizeOf(r.total, this.board.spaces.length, this.humans.length) }]));
+    }
     this.busyUntil = Date.now() + eventsMs(events) * this.speed;
     this.schedule();
     for (const m of this.humans) this.send(m.id, this.snapshot(m.id, events));
@@ -199,6 +205,7 @@ export class Room {
     return {
       type: 'state', code: this.code, you: id, host: this.host, members: this.members.map(({ said, ...m }) => m),
       game: this.game, events, left: this.deadline ? this.deadline - Date.now() : 0,
+      prize: this.prizes?.get(id) ?? null,
     };
   }
 

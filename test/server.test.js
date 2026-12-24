@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { githubFiles } from '../server/vault.js';
 import { autoAction } from '../public/shared/engine.js';
+import { prizeOf } from '../public/shared/wear.js';
 import { PRESETS } from '../public/shared/presets.js';
 
 class Client {
@@ -281,4 +282,35 @@ test('追加したスタンプは、サーバーのデータが消えても保�
     assert.equal(await (await fetch(`http://localhost:${srv.port}/healthz`)).text(), 'ok stamps=loading:repo playing=0'); assert.equal(hub.writes, writes);
     srv.close();
   } finally { hub.close(); }
+});
+
+test('飾りは相手にも届き、ゲームが終わると全財産に入る額が届く', async () => {
+  const srv = await startServer({ roomOptions: fast });
+  try {
+    const a = await signUp(srv, 'A'); const b = await signUp(srv, 'B');
+    const { user } = await (await post(srv, 'wear', { frame: 'crown', bubble: 'nisemono' }, a.cookie)).json();
+    assert.equal(user.icon.frame, 'crown'); assert.equal(user.bubble, null);
+    const { code } = await a.ask({ type: 'create' }, (m) => m.type === 'welcome');
+    const seen = await b.ask({ type: 'join', code }, (m) => m.type === 'room' && m.members.length === 2);
+    assert.equal(seen.members[0].icon.frame, 'crown');
+    const changed = b.wait((m) => m.type === 'room' && m.members[0].bubble === 'gold');
+    await post(srv, 'wear', { frame: null, bubble: 'gold' }, a.cookie);
+    assert.equal((await changed).members[0].icon.frame, null);
+    const said = b.wait((m) => m.type === 'chat');
+    a.send({ type: 'chat', text: 'やあ' });
+    assert.equal((await said).line.bubble, 'gold');
+    const { room } = srv.rooms.get(code);
+    const ends = [a, b].map((c) => c.wait((m) => m.type === 'state' && m.game.phase === 'over', 20000));
+    a.send({ type: 'start' });
+    await a.wait((m) => m.type === 'state');
+    assert.equal(room.snapshot(b.user.id).prize, null);
+    a.auto = true; b.auto = true;
+    while (room.game.phase !== 'over') { room.play(room.game.turn, { seq: room.game.seq, action: autoAction(room.game) }); }
+    for (const [i, end] of ends.entries()) {
+      const { prize, game } = await end;
+      const { total } = game.result.find((r) => r.p === i);
+      assert.equal(prize.n, prizeOf(total, room.board.spaces.length, 2));
+      assert.equal(prize.id, room.snapshot(a.user.id).prize.id);
+    }
+  } finally { srv.close(); }
 });

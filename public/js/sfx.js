@@ -58,6 +58,7 @@ const seq = (fs, gap, len, type, v) => fs.forEach((f, i) => tone(f, i * gap, len
 export const sfx = {
   step: () => tone(520, 0, 0.08, 'triangle', 0.08),
   spin: () => { for (let i = 0; i < 22; i += 1) tone(900, (i / 22) ** 2 * 1.75, 0.03, 'square', 0.03); },
+  crank: () => { for (let i = 0; i < 9; i += 1) tone(i % 2 ? 210 : 260, i * 0.11, 0.05, 'square', 0.05); seq([420, 300, 240], 0.09, 0.12); tone(180, 1.2, 0.14, 'triangle', 0.16); },
   gain: () => seq([660, 880, 1100], 0.07, 0.18),
   loss: () => seq([330, 262, 208], 0.11, 0.22),
   card: () => seq([740, 990], 0.08, 0.15),

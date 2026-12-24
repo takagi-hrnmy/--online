@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { draw, PITY, PRICE, PRIZES, prizeOf, REFUND } from '../public/shared/wear.js';
 import assert from 'node:assert/strict';
 import { act, autoAction, createGame } from '../public/shared/engine.js';
 import { buildBoard, cleanMap, TYPES } from '../public/shared/map.js';
@@ -170,4 +171,25 @@ test('マスが重ならずに並び、スタートは左下の隅に置かれ�
       for (const b of spaces.slice(0, i)) assert.ok(Math.abs(a.x - b.x) >= (tileW(a) + tileW(b)) / 2 + 8 || Math.abs(a.y - b.y) >= TILE_H + 8, `${map.title} ${b.id}と${a.id}が近すぎる`);
     });
   }
+});
+
+test('ガチャは値段どおりに減り、かぶりが続けば必ず新しいものが出て、全部そろうと止まる', () => {
+  for (let k = 0; k < 50; k += 1) {
+    let p = { money: 1e8, owned: [], miss: 0 };
+    for (let r = draw(p); r; r = draw(p)) {
+      assert.equal(r.purse.money, p.money - PRICE + (r.fresh ? 0 : REFUND));
+      assert.equal(r.fresh, !p.owned.includes(r.prize.id));
+      assert.ok(r.purse.miss <= PITY);
+      p = r.purse;
+    }
+    assert.equal(new Set(p.owned).size, PRIZES.length);
+  }
+  assert.equal(draw({ money: PRICE - 1, owned: [], miss: 0 }), null);
+});
+
+test('全財産に入る額は、借金なら0、CPUだけなら半分、短いマップでは上限がある', () => {
+  assert.equal(prizeOf(-5000, 40, 2), 0);
+  assert.equal(prizeOf(200000, 40, 2), 200000);
+  assert.equal(prizeOf(205000, 40, 1), 102000);
+  assert.equal(prizeOf(9e6, 6, 2), 90000);
 });

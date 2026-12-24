@@ -5,6 +5,8 @@ import { BoardView, signed, tileColor, tileMark } from './boardview.js';
 import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml, wheelHtml } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { sfx } from './sfx.js';
+import { bubbleClass } from './chat.js';
+import { purse } from './purse.js';
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -40,19 +42,19 @@ export class GameView {
   say(l) {
     const i = this.g.players.findIndex((p) => p.id === l.from);
     if (i < 0 || this.dead) return false;
-    this.board.say(i, iconHtml(this.members[i].icon), l.stamp ? stampHtml(l.stamp) : `<p>${esc(l.text)}</p>`, l.stamp ? 3500 : 3000 + [...l.text].length * 60);
+    this.board.say(i, iconHtml(this.members[i].icon), l.stamp ? stampHtml(l.stamp) : `<p>${esc(l.text)}</p>`, l.stamp ? 3500 : 3000 + [...l.text].length * 60, l.stamp ? '' : bubbleClass(l.bubble));
     return true;
   }
 
   apply(msg) {
-    this.g = msg.game; this.members = msg.members; this.host = msg.host; this.you = msg.you;
+    this.g = msg.game; this.members = msg.members; this.host = msg.host; this.you = msg.you; this.prize = msg.prize;
     this.mine = this.g.players.findIndex((p) => p.id === msg.you);
     this.deadline = Date.now() + msg.left;
   }
 
   update(msg) {
     if (msg.type === 'room') { // 接続状態やアイコンだけの変更
-      this.members = msg.members; this.host = msg.host;
+      this.members = msg.members; this.host = msg.host; this.prize = msg.prize;
       this.g.players.forEach((p, i) => { p.cpu = msg.game.players[i].cpu; p.id = msg.game.players[i].id; p.name = msg.game.players[i].name; });
       this.deadline = Date.now() + msg.left;
       const pins = this.members.map((m) => JSON.stringify([m.name, m.icon])).join();
@@ -277,6 +279,7 @@ export class GameView {
     sheet({
       title: `${this.g.players[r[0].p].name}さんの優勝！`,
       body: `<ol class="rank">${r.map((x) => { const p = this.g.players[x.p]; return `<li style="--c:${COLORS[p.color]}"><details${x.rank === 1 || x.p === this.mine ? ' open' : ''}><summary><b>${x.rank}</b>${iconHtml(this.members[x.p].icon)}<span>${esc(p.name)}</span><strong>${usd(x.total)}</strong></summary><dl class="info">${x.lines.map(([a, n]) => `<dt>${esc(a)}</dt><dd>${usd(n)}</dd>`).join('')}</dl></details></li>`; }).join('')}</ol>
+        ${this.prize ? `<p class="earned">ガチャ用の全財産 <strong class="up">${signed(this.prize.n)}</strong><small>合計 ${usd(purse().money)}</small></p>` : ''}
         <div class="row"><button class="btn ghost" data-close="quit">部屋を出る</button>${isHost ? '<button class="btn red" data-close="again">同じ部屋でもう一度</button>' : ''}</div>${isHost ? '' : '<p class="have">部屋主が「もう一度」を押すと、同じ部屋で続けて遊べます。</p>'}`,
       setup: (d) => d.classList.add('result', 'turnonly'),
     }).then((v) => { if (v === 'quit') this.leave(); if (v === 'again') this.send({ type: 'again' }); });

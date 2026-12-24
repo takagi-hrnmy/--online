@@ -94,6 +94,7 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onS
       if (b.icon?.kind === 'photo') decodePhoto(String(b.icon.data));
       const id = store.addUser(name, b.icon);
       setIcon(id, b.icon);
+      store.setWear(id, b.wear);
       return enter(req, id);
     },
     'GET /api/me': async (req) => ({ body: { user: store.bySession(sessionToken(req)) } }),
@@ -105,6 +106,12 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onS
       if (!name) throw new Bad(400, '名前を入れてください');
       setIcon(me.id, b.icon);
       store.setName(me.id, name);
+      const user = store.user(me.id);
+      onProfile(user);
+      return { body: { user: { ...user, admin: me.admin } } };
+    },
+    'POST /api/wear': async (req, me) => {
+      store.setWear(me.id, await readJson(req));
       const user = store.user(me.id);
       onProfile(user);
       return { body: { user: { ...user, admin: me.admin } } };

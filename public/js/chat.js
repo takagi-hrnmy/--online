@@ -3,6 +3,10 @@ import { COLORS, esc, iconHtml, stampHtml } from './icons.js';
 import { $ } from './ui.js';
 import { sfx } from './sfx.js';
 
+// 吹き出しの飾りは、文字の発言にだけ付く
+export const bubbleClass = (id) => (/^[a-z]+$/.test(id ?? '') ? `bub bub-${id}` : '');
+const textHtml = (l) => `<p class="${bubbleClass(l.bubble)}">${esc(l.text)}</p>`;
+
 export class Chat {
   constructor(send, me) {
     this.send = send; this.me = me; this.stamps = []; this.unread = 0; this.last = 0;
@@ -38,7 +42,7 @@ export class Chat {
 
   row(l) {
     const mine = l.from === this.me;
-    return `<div class="line${mine ? ' mine' : ''}" style="--c:${COLORS[l.color]}"><span class="who">${iconHtml(l.icon)}</span><div><small>${esc(l.name)}</small>${l.stamp ? stampHtml(l.stamp) : `<p>${esc(l.text)}</p>`}</div></div>`;
+    return `<div class="line${mine ? ' mine' : ''}" style="--c:${COLORS[l.color]}"><span class="who">${iconHtml(l.icon)}</span><div><small>${esc(l.name)}</small>${l.stamp ? stampHtml(l.stamp) : textHtml(l)}</div></div>`;
   }
 
   load(list) {

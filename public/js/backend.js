@@ -2,6 +2,7 @@
 import { Room } from '../shared/room.js';
 import { cleanMap } from '../shared/map.js';
 import { cleanFace, FIRST_STAMPS } from '../shared/faces.js';
+import { cleanWear } from '../shared/wear.js';
 
 const MAX_MAPS = 30;
 const keep = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } };
@@ -32,13 +33,18 @@ export class OnlineBackend {
   }
   async enter(v) {
     const { user } = await call('enter', v);
-    keep('jd-me', { name: user.name, icon: v.icon });
+    keep('jd-me', { name: user.name, icon: v.icon, wear: v.wear });
     return user;
   }
   async saveProfile(v) {
     const { user } = await call('profile', v);
-    const old = recall('jd-me', null)?.icon;
-    keep('jd-me', { name: user.name, icon: v.icon.kind === 'photo' && !v.icon.data ? old : v.icon }); // 写真を変えていないときは data がない
+    const old = recall('jd-me', null);
+    keep('jd-me', { ...old, name: user.name, icon: v.icon.kind === 'photo' && !v.icon.data ? old?.icon : v.icon }); // 写真を変えていないときは data がない
+    return user;
+  }
+  async saveWear(wear) {
+    const { user } = await call('wear', wear);
+    keep('jd-me', { ...recall('jd-me', null), wear });
     return user;
   }
   // 自作マップは端末の中だけに置く。部屋で選ぶと、その部屋の全員に送られる
@@ -96,7 +102,7 @@ export class LocalBackend {
     try { this.data = { ...this.data, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* 保存なしで続ける */ }
     // 以前の絵柄で保存されたものを、いまの絵柄に直す
     const { user } = this.data;
-    if (user?.icon?.kind === 'face') user.icon = cleanFace(user.icon);
+    if (user?.icon?.kind === 'face') user.icon = { ...cleanFace(user.icon), frame: cleanWear(user.icon).frame };
     this.data.stamps = this.data.stamps.map((s) => ({ ...s, ...FIRST_STAMPS.find((f) => f.id === s.id), ...(s.icon.kind === 'face' && !s.id.startsWith('first-') && { icon: cleanFace(s.icon) }) }));
   }
   keep() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 容量不足など */ } }
@@ -105,7 +111,14 @@ export class LocalBackend {
   async saveProfile({ name, icon }) {
     const old = this.data.user?.icon;
     const pic = icon?.kind === 'photo' ? (icon.data ? { kind: 'photo', url: icon.data } : old) : cleanFace(icon);
-    this.data.user = { id: 'me', name: name.trim().slice(0, 8), icon: pic, admin: true };
+    this.data.user = { id: 'me', name: name.trim().slice(0, 8), icon: { ...pic, frame: old?.frame }, bubble: this.data.user?.bubble, admin: true };
+    this.keep();
+    this.room?.rename('me', this.data.user);
+    return this.data.user;
+  }
+  async saveWear(wear) {
+    const { frame, bubble } = cleanWear(wear);
+    this.data.user = { ...this.data.user, icon: { ...this.data.user.icon, frame }, bubble };
     this.keep();
     this.room?.rename('me', this.data.user);
     return this.data.user;

@@ -1,4 +1,5 @@
 // ユーザーアイコン、スタンプ、お札、ルーレットのSVG。
+import { frameHtml } from './wear-art.js';
 import { HOUSES, ITEMS, JOBS, RULES, TREASURES, usd } from '../shared/catalog.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -63,8 +64,9 @@ export function playCard(show) {
 
 const okUrl = (u) => (/^(\/(icon|stamp)\/[\w-]+(\?v=\d+)?|data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+)$/.test(u) ? u : '');
 
-// 丸いアイコン。写真でも絵柄でも同じ大きさの正方形に収まる。
+// 丸いアイコン。写真でも絵柄でも同じ大きさの正方形に収まる。フレームは少し外へはみ出す。
 export function iconHtml(icon, label = '') {
+  if (icon?.frame) return `<span class="ico framed">${iconHtml({ ...icon, frame: null }, label)}${frameHtml(icon.frame)}</span>`;
   const a11y = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
   if (icon?.kind === 'photo') return `<img class="ico" src="${okUrl(icon.url)}" alt="${esc(label)}" draggable="false">`;
   const back = esc(icon?.back ?? '#a8281f');

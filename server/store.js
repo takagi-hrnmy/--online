@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanFace, FIRST_STAMPS } from '../public/shared/faces.js';
+import { cleanWear } from '../public/shared/wear.js';
 
 const SESSION_DAYS = 90;
 const sha = (t) => createHash('sha256').update(t).digest('hex');
@@ -17,7 +18,7 @@ export class Store {
       PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, photo BLOB, photo_type TEXT, photo_rev INTEGER NOT NULL DEFAULT 0,
-        created INTEGER NOT NULL);
+        wear TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, admin INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS stamps (
@@ -27,6 +28,7 @@ export class Store {
     if (this.one('PRAGMA user_version').user_version < 1) { // はじめのスタンプは1度だけ入れる。消したものが起動のたびに戻らないようにするため
       FIRST_STAMPS.forEach((s, i) => this.run('INSERT OR IGNORE INTO stamps (id, label, icon, created) VALUES (?, ?, ?, ?)', s.id, s.label, JSON.stringify(s.icon), i));
     }
+    if (!this.one("SELECT 1 AS ok FROM pragma_table_info('users') WHERE name = 'wear'")) this.db.exec("ALTER TABLE users ADD COLUMN wear TEXT NOT NULL DEFAULT '{}'");
     this.db.exec('PRAGMA user_version = 2');
     this.refreshFirst();
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
@@ -59,13 +61,15 @@ export class Store {
   }
 
   user(id) {
-    const u = this.one('SELECT id, name, icon, photo_rev, photo IS NOT NULL AS has FROM users WHERE id = ?', id);
+    const u = this.one('SELECT id, name, icon, wear, photo_rev, photo IS NOT NULL AS has FROM users WHERE id = ?', id);
     if (!u) return null;
     const icon = u.has ? { kind: 'photo', url: `/icon/${u.id}?v=${u.photo_rev}` } : cleanFace(JSON.parse(u.icon));
-    return { id: u.id, name: u.name, icon };
+    const { frame, bubble } = cleanWear(JSON.parse(u.wear));
+    return { id: u.id, name: u.name, icon: { ...icon, frame }, bubble };
   }
 
   setName(id, name) { this.run('UPDATE users SET name = ? WHERE id = ?', name, id); }
+  setWear(id, wear) { this.run('UPDATE users SET wear = ? WHERE id = ?', JSON.stringify(cleanWear(wear)), id); }
   setFace(id, icon) { this.run('UPDATE users SET icon = ?, photo = NULL, photo_type = NULL WHERE id = ?', JSON.stringify(cleanFace(icon)), id); }
   setPhoto(id, body, type) { this.run('UPDATE users SET photo = ?, photo_type = ?, photo_rev = photo_rev + 1 WHERE id = ?', body, type, id); }
   photo(id) { return this.one('SELECT photo, photo_type FROM users WHERE id = ? AND photo IS NOT NULL', id); }
