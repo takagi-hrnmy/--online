@@ -1,0 +1,78 @@
+// 画面の部品: トースト、ダイアログ、アイコン選び。
+import { BACKS, FACES } from '../shared/faces.js';
+import { esc, iconHtml } from './icons.js';
+
+export const $ = (s, el = document) => el.querySelector(s);
+
+export function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// body はHTML。data-close を持つボタンの値で閉じる。setup で中の操作をつなぐ。
+export function sheet({ title, body, setup, sticky = false }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'sheetbox';
+    d.innerHTML = `<div class="sheethead"><h2>${esc(title)}</h2>${sticky ? '' : '<button class="x" data-close="" aria-label="閉じる">×</button>'}</div><div class="sheetbody">${body}</div>`;
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-close]');
+      if (b) done(b.dataset.close); else if (e.target === d && !sticky) done('');
+    });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); if (!sticky) done(''); });
+    document.body.append(d);
+    d.showModal();
+    setup?.(d, done);
+  });
+}
+export const confirmBox = (title, text, yes = 'はい') => sheet({ title, body: `<p>${esc(text)}</p><div class="row"><button class="btn ghost" data-close="">やめる</button><button class="btn red" data-close="yes">${esc(yes)}</button></div>` }).then((v) => v === 'yes');
+
+// 選んだ画像を正方形に切り抜いて縮める。位置情報などの付帯データもここで消える。
+export async function squarePhoto(file, size, max) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => { throw new Error('この画像は開けませんでした。別の画像を選んでください'); });
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    const n = Math.min(img.naturalWidth, img.naturalHeight);
+    g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, size, size);
+    for (const q of [0.85, 0.7, 0.5, 0.3]) {
+      const data = c.toDataURL('image/jpeg', q);
+      if (data.length * 0.75 < max) return data;
+    }
+    throw new Error('画像を小さくできませんでした');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// アイコン選び。value() で {kind:'face',...} か {kind:'photo', data?} を返す。
+export function iconPicker(el, first, { size = 160, max = 58 * 1024 } = {}) {
+  let icon = first ?? { kind: 'face', face: FACES[Math.floor(Math.random() * FACES.length)], back: BACKS[Math.floor(Math.random() * 6)] };
+  let face = icon.kind === 'face' ? icon : { kind: 'face', face: 'cat', back: BACKS[0] };
+  const draw = () => {
+    const f = icon.kind === 'face';
+    el.innerHTML = `<div class="pick"><div class="picked">${iconHtml(icon, '選んだアイコン')}</div>
+      <label class="btn ghost small">写真を使う<input type="file" accept="image/*" hidden></label></div>
+      <div class="faces" role="group" aria-label="キャラクター">${FACES.map((x) => `<button type="button" data-face="${x}" aria-pressed="${f && x === icon.face}" aria-label="${x}">${iconHtml({ kind: 'face', face: x, back: face.back })}</button>`).join('')}</div>
+      <div class="backs" role="group" aria-label="背景の色">${BACKS.map((x, i) => `<button type="button" data-back="${x}" style="background:${x}" aria-pressed="${f && x === icon.back}" aria-label="背景${i + 1}"></button>`).join('')}</div>`;
+    $('input', el).onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try { const data = await squarePhoto(file, size, max); icon = { kind: 'photo', url: data, data }; draw(); } catch (err) { toast(err.message); }
+    };
+  };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-face],[data-back]');
+    if (!b) return;
+    face = { ...face, ...(b.dataset.face ? { face: b.dataset.face } : { back: b.dataset.back }) };
+    icon = face;
+    draw();
+  });
+  draw();
+  return { value: () => (icon.kind === 'photo' ? { kind: 'photo', data: icon.data } : icon) };
+}
