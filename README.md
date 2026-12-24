@@ -30,7 +30,7 @@ npm start
 
 ## 公開するとき
 
-- WebSocketが使え、`DATA_DIR` が再起動後も残るサーバーが必要です。残らない場合は `STAMP_REPO` と `STAMP_TOKEN` を決めると、追加したスタンプだけは残せます。
+- WebSocketが使え、`DATA_DIR` が再起動後も残るサーバーが必要です。残らない場合は `STAMP_REPO` と `STAMP_TOKEN` を決めると、追加したスタンプだけは残せます。控えの状態は `/healthz` で確かめられ、`stamps=saved` なら保存済みです。`off` や `failed` のときは続けて理由が出ます。
 - サーバーは1台で動かします。進行中の部屋はメモリ上にあるため、再起動すると消えます。
 - 必ずHTTPSで公開してください。
 
