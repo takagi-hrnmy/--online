@@ -45,7 +45,6 @@ const GEAR = '<button class="gear" data-set aria-label="設定"><svg viewBox="0 
 // ---- はじめて開いたとき: 名前とアイコン ----
 function hello() {
   show('hello', `${HERO}${GEAR}<main class="panel">
-    ${backend.notice ? `<p class="notice">${esc(backend.notice)}</p>` : ''}
     <form id="hello"><label>名前（8文字まで）<input id="a-name" maxlength="8" autocomplete="nickname" required></label><p class="lab">アイコン</p><div id="a-icon"></div>
       <button class="btn big red wide">この名前ではじめる</button></form>
     <p class="have">${ONLINE ? '登録やパスワードはいりません。' : 'これは体験版です。相手はCPUです。'}名前とアイコンはこの端末に保存され、次からは入力なしで遊べます。</p></main>`);

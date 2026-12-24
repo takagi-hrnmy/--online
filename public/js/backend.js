@@ -27,7 +27,6 @@ export class OnlineBackend {
   // 名前とアイコンは端末にも控えておき、サーバーのデータが消えていたら入れ直す。
   async me() {
     const r = await call('me');
-    this.notice = r.notice;
     const saved = recall('jd-me', null);
     return r.user ?? (saved ? this.enter(saved) : null);
   }

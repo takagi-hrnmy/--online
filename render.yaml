@@ -14,8 +14,6 @@ services:
         value: "22"
       - key: TRUST_PROXY
         value: first
-      - key: NOTICE
-        value: お試し公開中です。サーバーが再起動すると、遊んでいる途中の部屋は終わります。
       - key: STAMP_REPO # スタンプの控えを置くGitHubの非公開リポジトリ
         value: takagi-hrnmy/jinsei-stamps
       - key: STAMP_TOKEN # STAMP_REPO だけに Contents の読み書きを許した鍵。空なら控えを置かない

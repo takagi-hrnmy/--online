@@ -118,7 +118,7 @@ test('こわれた通信や、公開フォルダの外へのアクセスで落�
 });
 
 test('名前とアイコンだけで入れて、あとから変えられる', async () => {
-  const srv = await startServer({ notice: 'お知らせ' });
+  const srv = await startServer();
   try {
     assert.equal((await post(srv, 'enter', { name: ' ' })).status, 400);
     const ok = await post(srv, 'enter', { name: '花子', icon: { face: 'cat', back: '#a8281f' } });
@@ -132,7 +132,7 @@ test('名前とアイコンだけで入れて、あとから変えられる', as
     assert.equal(user.name, 'はなちゃん');
     assert.equal((await fetch(`http://localhost:${srv.port}${user.icon.url}`)).headers.get('content-type'), 'image/png');
     const me = await (await fetch(`http://localhost:${srv.port}/api/me`, { headers: { cookie } })).json();
-    assert.equal(me.user.name, 'はなちゃん'); assert.equal(me.notice, 'お知らせ');
+    assert.equal(me.user.name, 'はなちゃん');
     const out = new Client(srv.port, 'jd_session=shiranai');
     assert.equal(await new Promise((r) => { out.ws.on('close', r); }), 4003);
   } finally { srv.close(); }
@@ -278,7 +278,7 @@ test('追加したスタンプは、サーバーのデータが消えても保�
     ({ srv, send } = await boot('chigau'));
     r = await send('admin/stamps', { label: 'だめ', icon: { face: 'key' } });
     assert.equal(r.status, 503); assert.equal(srv.vault.why, 'repo');
-    assert.equal(await (await fetch(`http://localhost:${srv.port}/healthz`)).text(), 'ok stamps=loading:repo'); assert.equal(hub.writes, writes);
+    assert.equal(await (await fetch(`http://localhost:${srv.port}/healthz`)).text(), 'ok stamps=loading:repo playing=0'); assert.equal(hub.writes, writes);
     srv.close();
   } finally { hub.close(); }
 });

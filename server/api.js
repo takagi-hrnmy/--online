@@ -61,7 +61,7 @@ function decodePhoto(url, max = PHOTO_MAX) {
   return { body, type: `image/${m[1]}` };
 }
 
-export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, vault = null, keepOff = '', admins = [], adminPassword = '', notice = '' } = {}) {
+export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, vault = null, keepOff = '', admins = [], adminPassword = '' } = {}) {
   const salt = randomBytes(16);
   const secret = adminPassword && admins.length ? hash(adminPassword, salt) : null; // 管理者のパスワードは、起動ごとに変わる塩でまぜて比べる
   const perIp = new Limiter(60, 15 * 60e3);
@@ -96,7 +96,7 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onS
       setIcon(id, b.icon);
       return enter(req, id);
     },
-    'GET /api/me': async (req) => ({ body: { user: store.bySession(sessionToken(req)), notice } }),
+    'GET /api/me': async (req) => ({ body: { user: store.bySession(sessionToken(req)) } }),
   };
   const locked = {
     'POST /api/profile': async (req, me) => {

@@ -27,7 +27,7 @@ const MAX_ROOMS = 500;
 const EMPTY_MS = 10 * 60 * 1000; // 全員が切断してから部屋を消すまで
 const rng = () => randomInt(2 ** 32) / 2 ** 32;
 
-export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', notice = '', stampFiles = null, keepOff = '', roomOptions = {} } = {}) {
+export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', stampFiles = null, keepOff = '', roomOptions = {} } = {}) {
   const store = new Store(db);
   const adminLogins = admins.map((a) => a.trim().toLowerCase()).filter((a) => /^[a-z0-9_]{3,20}$/.test(a));
   if (adminPassword && adminPassword.length < 12) throw new Error('ADMIN_PASSWORD は12文字以上にしてください');
@@ -42,7 +42,6 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
     trustProxy,
     admins: adminLogins,
     adminPassword,
-    notice,
     onStamps,
     vault,
     keepOff,
@@ -52,7 +51,7 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
   const http = createServer(async (req, res) => {
     let path;
     try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400, HEADERS).end(); return; }
-    if (path === '/healthz') { res.writeHead(200, HEADERS).end(`ok stamps=${vault?.state ?? 'off'}${(vault ? vault.why : keepOff) && `:${vault ? vault.why : keepOff}`}`); return; }
+    if (path === '/healthz') { res.writeHead(200, HEADERS).end(`ok stamps=${vault?.state ?? 'off'}${(vault ? vault.why : keepOff) && `:${vault ? vault.why : keepOff}`} playing=${[...rooms.values()].filter((r) => r.room.humans.some((m) => m.online)).length}`); return; }
     if (path.startsWith('/api/')) {
       const r = await api(req, path);
       res.writeHead(r.status, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(r.cookie && { 'Set-Cookie': r.cookie }) });
@@ -232,7 +231,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     db: join(dir, 'jinsei.db'),
     admins: (process.env.ADMIN_LOGINS ?? '').split(','),
     adminPassword: process.env.ADMIN_PASSWORD ?? '',
-    notice: process.env.NOTICE ?? '',
     stampFiles: repo && token ? githubFiles({ repo: repo.trim(), token: token.trim() }) : null,
     keepOff: [!repo && 'STAMP_REPO', !token && 'STAMP_TOKEN'].filter(Boolean).join('+'),
     trustProxy: { 1: 'last', last: 'last', first: 'first' }[process.env.TRUST_PROXY] ?? false,
