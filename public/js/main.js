@@ -11,6 +11,7 @@ import { Chat } from './chat.js';
 import { openEditor } from './editor.js';
 import { openGacha } from './gacha.js';
 import { GameView } from './game.js';
+import { openProfile } from './profile.js';
 import { collect, purse } from './purse.js';
 import { BACKS } from '../shared/faces.js';
 import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
@@ -163,7 +164,7 @@ function playScreen(m) {
 // ---- ホーム ----
 function home() {
   show('home', `${HERO}${GEAR}<main class="panel">
-    <button class="me" data-h="profile">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>名前とアイコンを変える</small></span></button>
+    <button class="me" data-h="myPage">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>プロフィールと成績を見る</small></span></button>
     <button class="btn big red wide" data-h="create">${ONLINE ? '部屋をつくる' : 'CPUと遊ぶ'}</button>
     ${ONLINE ? `<form id="join"><label>友だちの部屋に入る<span class="joinrow"><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6けたの部屋番号" value="${invited}" autocomplete="off"><button class="btn big yellow">入る</button></span></label></form>` : ''}
     <button class="btn big gachabtn wide" data-h="gacha"><span>ガチャ<small>全財産 ${usd(purse().money)}</small></span></button>
@@ -172,7 +173,7 @@ function home() {
   app.onclick = async (e) => {
     const b = e.target.closest('[data-h]');
     if (!b) return;
-    ({ create: () => tell({ type: 'create' }), profile, gacha, maps: mapsScreen, rules })[b.dataset.h]();
+    ({ create: () => tell({ type: 'create' }), myPage, gacha, maps: mapsScreen, rules })[b.dataset.h]();
   };
   if (ONLINE) $('#join').onsubmit = (e) => {
     e.preventDefault();
@@ -181,9 +182,14 @@ function home() {
   };
 }
 
-function gacha() {
+const saveWear = (w) => attempt(async () => { user = await backend.saveWear(w); return user; });
+function gacha(exit = home) {
   show('gacha', '');
-  openGacha(app, user, { gear: GEAR, exit: home, wear: (w) => attempt(async () => { user = await backend.saveWear(w); return user; }) });
+  openGacha(app, user, { gear: GEAR, exit, wear: saveWear });
+}
+function myPage() {
+  show('me', '');
+  openProfile(app, { gear: GEAR, user: () => user, wear: saveWear, exit: home, edit: profile, gacha: () => gacha(myPage) });
 }
 
 function profile() {
@@ -193,7 +199,7 @@ function profile() {
     body: `<label>名前（8文字まで）<input id="p-name" maxlength="8" value="${esc(user.name)}"></label><p class="lab">アイコン</p><div id="p-icon"></div><button class="btn red wide" id="p-ok">保存する</button>`,
     setup(d, done) {
       pick = iconPicker($('#p-icon', d), user.icon);
-      $('#p-ok', d).onclick = (e) => attempt(async () => { user = await backend.saveProfile({ name: $('#p-name', d).value, icon: pick.value() }); done('ok'); if (screen === 'home') home(); }, e.target);
+      $('#p-ok', d).onclick = (e) => attempt(async () => { user = await backend.saveProfile({ name: $('#p-name', d).value, icon: pick.value() }); done('ok'); if (screen === 'home') home(); if (screen === 'me') myPage(); }, e.target);
     },
   });
 }

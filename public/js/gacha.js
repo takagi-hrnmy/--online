@@ -1,23 +1,18 @@
 // ガチャの画面。全財産でひき、手に入れた飾りをその場で付け替える。
 import { MANY, PITY, PRICE, PRIZES, RARITY, REFUND } from '../shared/wear.js';
 import { usd } from '../shared/catalog.js';
-import { bubbleClass } from './chat.js';
-import { esc, iconHtml, notesHtml } from './icons.js';
+import { closetHtml, lookHtml, picked, rareHtml, wearHtml } from './closet.js';
+import { notesHtml } from './icons.js';
 import { machineHtml } from './wear-art.js';
 import { pull, purse } from './purse.js';
 import { sfx } from './sfx.js';
 import { $, sheet } from './ui.js';
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const KINDS = { frame: 'アイコンのフレーム', bubble: 'チャットの吹き出し' };
-const has = (id) => purse().owned.includes(id);
 
 // wear(飾り) で付け替えを保存し、新しい user を返す。失敗したら null
 export function openGacha(app, first, { wear, exit, gear }) {
   let user = first; let busy = false;
-  const worn = () => ({ frame: user.icon.frame ?? null, bubble: user.bubble ?? null });
-  const show = (x) => (x.kind === 'frame' ? `<span class="face">${iconHtml({ ...user.icon, frame: x.id })}</span>` : `<span class="saying ${bubbleClass(x.id)}">こんにちは</span>`);
-  const rank = (x) => `<em class="rare r${x.rare}">${RARITY[x.rare].name}</em>`;
 
   app.innerHTML = `<main class="page gacha"><header class="bar"><button class="btn ghost small" data-g="back">もどる</button><h1>ガチャ</h1>${gear}</header>
     <section class="booth"><div class="wealth"><small>全財産</small><strong id="g-money"></strong><div id="g-notes"></div></div>${machineHtml()}
@@ -33,29 +28,24 @@ export function openGacha(app, first, { wear, exit, gear }) {
 
   const money = (n) => { $('#g-money').textContent = usd(n); $('#g-notes').innerHTML = notesHtml(n); $('#g-notes').style.visibility = n ? '' : 'hidden'; };
   const draw = () => {
-    const p = purse(); const w = worn(); const full = p.owned.length === PRIZES.length;
+    const p = purse(); const full = p.owned.length === PRIZES.length;
     money(p.money);
     $('[data-g=one]').disabled = busy || full || p.money < PRICE;
     $('[data-g=many]').disabled = busy || full || p.money < PRICE * MANY;
     $('#g-note').textContent = full ? '全部そろいました。おめでとうございます！' : p.money < PRICE ? `あと${usd(PRICE - p.money)}で1回ひけます。ゲームで遊んでためましょう。` : '';
-    $('#g-look').innerHTML = `<span class="face">${iconHtml(user.icon)}</span><div><small>${esc(user.name)}</small><p class="saying ${bubbleClass(w.bubble)}">よろしくお願いします！</p></div>`;
-    $('#g-list').innerHTML = Object.entries(KINDS).map(([kind, title]) => {
-      const all = PRIZES.filter((x) => x.kind === kind);
-      return `<section class="box"><h2>${title}<small>${all.filter((x) => p.owned.includes(x.id)).length} / ${all.length}</small></h2><div class="wears">
-        <button data-wear="" data-kind="${kind}" aria-pressed="${!w[kind]}"><span class="none">なし</span><b>かざらない</b></button>
-        ${all.map((x) => (p.owned.includes(x.id) ? `<button data-wear="${x.id}" data-kind="${kind}" aria-pressed="${w[kind] === x.id}">${show(x)}<b>${x.name}</b>${rank(x)}</button>` : `<div class="locked">${show(x)}<b>？？？</b>${rank(x)}</div>`)).join('')}</div></section>`;
-    }).join('');
+    $('#g-look').innerHTML = lookHtml(user);
+    $('#g-list').innerHTML = closetHtml(user);
   };
 
-  const put = async (kind, id) => {
-    const next = await wear({ ...worn(), [kind]: id || null });
+  const put = async (b) => {
+    const w = picked(b, user);
+    const next = w && await wear(w);
     if (next) { user = next; if ($('#g-look')) draw(); }
-    return !!next;
   };
 
   const reveal = (got) => sheet({
     title: got.length > 1 ? `${got.length}連の結果` : got[0].fresh ? '新しい飾りです！' : '持っている飾りでした',
-    body: `<div class="got${got.length > 1 ? ' many' : ''}">${got.map(({ prize, fresh }, i) => `<div class="prize r${prize.rare}" style="--i:${i}">${show(prize)}<b>${prize.name}</b>${rank(prize)}<small>${fresh ? '<mark>NEW</mark>' : `${usd(REFUND)}もどる`}</small></div>`).join('')}</div>
+    body: `<div class="got${got.length > 1 ? ' many' : ''}">${got.map(({ prize, fresh }, i) => `<div class="prize r${prize.rare}" style="--i:${i}">${wearHtml(prize, user)}<b>${prize.name}</b>${rareHtml(prize)}<small>${fresh ? '<mark>NEW</mark>' : `${usd(REFUND)}もどる`}</small></div>`).join('')}</div>
       ${got.length === 1 && got[0].fresh ? '<button class="btn red wide" data-close="wear">いま付ける</button>' : ''}<button class="btn ghost wide" data-close="">閉じる</button>`,
   });
 
@@ -75,13 +65,13 @@ export function openGacha(app, first, { wear, exit, gear }) {
     m.classList.remove('run');
     (got.some((x) => x.fresh && x.prize.rare === 2) ? sfx.fanfare : sfx.gain)();
     draw();
-    if (await reveal(got) === 'wear') put(got[0].prize.kind, got[0].prize.id);
+    if (await reveal(got) === 'wear') put({ dataset: { kind: got[0].prize.kind, wear: got[0].prize.id } });
   };
 
   app.onclick = (e) => {
     const b = e.target.closest('[data-g],[data-wear]');
     if (!b) return;
-    if (b.dataset.g === 'back') { if (!busy) exit(); } else if (b.dataset.g) go(b.dataset.g === 'one' ? 1 : MANY); else if (!b.dataset.wear || has(b.dataset.wear)) put(b.dataset.kind, b.dataset.wear);
+    if (b.dataset.g === 'back') { if (!busy) exit(); } else if (b.dataset.g) go(b.dataset.g === 'one' ? 1 : MANY); else put(b);
   };
   draw();
 }

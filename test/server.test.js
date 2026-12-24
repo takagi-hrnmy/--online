@@ -308,9 +308,18 @@ test('飾りは相手にも届き、ゲームが終わると全財産に入る�
     while (room.game.phase !== 'over') { room.play(room.game.turn, { seq: room.game.seq, action: autoAction(room.game) }); }
     for (const [i, end] of ends.entries()) {
       const { prize, game } = await end;
-      const { total } = game.result.find((r) => r.p === i);
+      const { total, rank } = game.result.find((r) => r.p === i);
+      assert.deepEqual([prize.rank, prize.total, prize.friends], [rank, total, true]);
       assert.equal(prize.n, prizeOf(total, room.board.spaces.length, 2));
       assert.equal(prize.id, room.snapshot(a.user.id).prize.id);
     }
+    // 結果のあとに1人出ても、残った人の画面で順番がずれない
+    const rest = b.wait((m) => m.type === 'room' && m.host === b.user.id);
+    a.send({ type: 'leave' });
+    const after = await rest;
+    assert.equal(after.members.length, 2); assert.equal(after.members[0].name, 'A');
+    const again = b.wait((m) => m.type === 'room' && !m.game);
+    b.send({ type: 'again' });
+    assert.deepEqual((await again).members.map((m) => m.name), ['B']);
   } finally { srv.close(); }
 });

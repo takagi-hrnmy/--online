@@ -17,14 +17,14 @@ export class Room {
     this.members = []; // {id, name, icon, bubble, color, cpu, online}
     this.host = null;
     this.game = null;
-    this.prizes = null; // ゲームが終わったとき、それぞれの全財産に入る額
+    this.prizes = null; // ゲームが終わったとき、それぞれの成績と、全財産に入る額
     this.timer = null;
     this.setMap(PRESETS[0]);
     this.busyUntil = 0;
     this.deadline = 0;
   }
 
-  get humans() { return this.members.filter((m) => !m.cpu); }
+  get humans() { return this.members.filter((m) => !m.cpu && !m.left); }
   freeColor() { return [0, 1, 2, 3, 4, 5, 6, 7].find((c) => !this.members.some((m) => m.color === c)); }
 
   setMap(raw) {
@@ -102,6 +102,8 @@ export class Room {
       this.members[i] = { ...this.members[i], id: `cpu-${id.slice(0, 8)}`, cpu: true, online: true };
       this.game.players[i].id = this.members[i].id;
       this.game.players[i].cpu = true;
+    } else if (this.game) { // 結果の画面は順番で人を引くので、「もう一度」まで席だけ残す
+      this.members = this.members.map((m) => (m.id === id ? { ...m, id: `left-${id.slice(0, 8)}`, online: false, left: true } : m));
     } else {
       this.members = this.members.filter((m) => m.id !== id);
     }
@@ -181,7 +183,7 @@ export class Room {
   push(events) {
     if (this.game.phase === 'over' && !this.prizes) {
       const game = Math.random().toString(36).slice(2, 12);
-      this.prizes = new Map(this.game.result.map((r) => [this.members[r.p].id, { id: game, n: prizeOf(r.total, this.board.spaces.length, this.humans.length) }]));
+      this.prizes = new Map(this.game.result.map((r) => [this.members[r.p].id, { id: game, rank: r.rank, total: r.total, friends: this.humans.length > 1, n: prizeOf(r.total, this.board.spaces.length, this.humans.length) }]));
     }
     this.busyUntil = Date.now() + eventsMs(events) * this.speed;
     this.schedule();
