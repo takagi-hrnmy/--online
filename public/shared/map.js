@@ -1,4 +1,5 @@
 import { INSURANCE, JOBS, RULES, usd } from './catalog.js';
+import { layTrack } from './track.js';
 
 // マップのデータ形式の検査と、盤面(マスの座標とつながり)への変換。
 //
@@ -105,7 +106,7 @@ export function cleanMap(raw) {
         if (!spaces.length) throw new Error('分かれ道には、どちらの道にもマスが必要です');
         return { name: str(r.name, LIMITS.name, name), desc: str(r.desc, LIMITS.text), fee: int(r.fee, 0, 500000, 0), spaces };
       };
-      const a = side(s.a, '左の道'); const b = side(s.b, '右の道');
+      const a = side(s.a, '1つめの道'); const b = side(s.b, '2つめの道');
       shortest += Math.min(a.spaces.length, b.spaces.length);
       return { kind: 'fork', scene, title: str(s.title, LIMITS.title, 'わかれ道'), text: str(s.text, LIMITS.text), a, b };
     }
@@ -117,68 +118,37 @@ export function cleanMap(raw) {
   return { v: 2, id: str(raw.id, 40, 'map'), title: str(raw.title, LIMITS.mapTitle, '名前のないマップ'), startCash: int(raw.startCash, 0, 500000, RULES.startCash), ...(raw.bump === true && { bump: true }), sections };
 }
 
-export const MAP_W = 400;
-export const BANNER = 176; // 時代の境目に置く見出しと模型の高さ
-const COLS = [54, 151, 249, 346];
-const ROW = 112;
-
+// マスを並べて番号とつながりを決め、道の上に置く。zones は風景ごとの区切り
 export function buildBoard(map) {
-  const spaces = []; const zones = [];
-  let y = 0; let tails = [];
-  let col = 0; let dir = 1; let open = false; // 蛇行の現在位置
-  const add = (data, x, yy, scene, from) => {
-    const s = { ...data, id: spaces.length, x, y: yy, scene, next: [] };
+  const spaces = []; const zones = []; const steps = [];
+  let tails = [];
+  const add = (data, from) => {
+    const s = { ...data, id: spaces.length, zone: zones.length - 1, next: [] };
     s.stop = !!TYPES[data.type]?.stop || !!data.must || data.type === 'route' || data.type === 'goal';
     spaces.push(s);
     for (const t of from) spaces[t].next.push(s.id);
     return s.id;
   };
-  const newRow = () => { if (open) y += ROW; col = 0; dir = 1; open = false; };
-  const zone = (scene, name) => {
-    if (zones.at(-1)?.scene === scene) return;
-    newRow();
-    if (zones.length) zones.at(-1).y1 = y;
-    zones.push({ scene, name, y0: y, y1: 0 });
-    y += BANNER;
-  };
-  const wide = (data, scene) => { newRow(); tails = [add(data, MAP_W / 2, y, scene, tails)]; y += ROW; };
-  const step = (data, scene) => {
-    tails = [add(data, COLS[col], y, scene, tails)];
-    open = true;
-    col += dir;
-    if (col > 3 || col < 0) { col = col < 0 ? 0 : 3; dir = -dir; y += ROW; open = false; }
-  };
+  const step = (data) => { const id = add(data, tails); steps.push({ one: id }); tails = [id]; };
 
   map.sections.forEach((sec, i) => {
-    zone(sec.scene, sec.name || sec.title);
-    if (i === 0) step({ type: 'start', title: '旅のはじまり', text: 'ここから出発。' }, sec.scene);
-    if (sec.kind === 'road') {
-      for (const sp of sec.spaces) (TYPES[sp.type].stop || sp.must ? wide : step)(sp, sec.scene);
-      return;
-    }
-    wide({ type: 'route', title: sec.title, text: sec.text, routes: [] }, sec.scene);
+    if (zones.at(-1)?.scene !== sec.scene) zones.push({ scene: sec.scene, name: sec.name || sec.title, first: spaces.length });
+    if (i === 0) step({ type: 'start', title: '旅のはじまり', text: 'ここから出発。' });
+    if (sec.kind === 'road') { sec.spaces.forEach(step); return; }
+    step({ type: 'route', title: sec.title, text: sec.text, routes: [] });
     const fork = tails[0];
-    const rowsOf = (r) => Math.ceil(r.spaces.length / 2);
-    const rows = Math.max(rowsOf(sec.a), rowsOf(sec.b));
-    const ends = [];
-    for (const [id, r, xs] of [['a', sec.a, [151, 54]], ['b', sec.b, [249, 346]]]) {
-      const gap = rowsOf(r) > 1 ? ((rows - 1) * ROW) / (rowsOf(r) - 1) : 0;
-      let prev = fork;
-      r.spaces.forEach((sp, k) => {
-        const row = Math.floor(k / 2);
-        prev = add(sp, xs[row % 2 ? 1 - (k % 2) : k % 2], y + row * gap, sec.scene, [prev]);
-        if (k === 0) {
-          const desc = [r.fee ? `費用${usd(r.fee)}` : '', `${r.spaces.length}マス`, r.desc].filter(Boolean).join('。');
-          spaces[fork].routes.push({ id, name: r.name, desc, fee: r.fee, to: prev });
-        }
-      });
-      ends.push(prev);
-    }
-    y += rows * ROW;
-    tails = ends;
+    const two = ['a', 'b'].map((id) => {
+      const r = sec[id]; let prev = fork;
+      const ids = r.spaces.map((sp) => { prev = add(sp, [prev]); return prev; });
+      const desc = [r.fee ? `費用${usd(r.fee)}` : '', `${r.spaces.length}マス`, r.desc].filter(Boolean).join('。');
+      spaces[fork].routes.push({ id, name: r.name, desc, fee: r.fee, to: ids[0] });
+      return ids;
+    });
+    steps.push({ two });
+    tails = two.map((ids) => ids.at(-1));
   });
-  wide({ type: 'goal', title: '旅のおわり', text: '長い旅、おつかれさまでした。' }, map.sections.at(-1).scene);
-  y += 30;
-  zones.at(-1).y1 = y;
-  return { spaces, zones, height: y, goal: spaces.length - 1, bump: !!map.bump };
+  step({ type: 'goal', title: '旅のおわり', text: '長い旅、おつかれさまでした。' });
+  const { width, height, at, roads } = layTrack(steps, spaces);
+  spaces.forEach((s, i) => { [s.x, s.y] = at[i]; });
+  return { spaces, zones, roads, width, height, goal: spaces.length - 1, bump: !!map.bump };
 }

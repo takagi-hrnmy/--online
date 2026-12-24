@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, autoAction, createGame } from '../public/shared/engine.js';
 import { buildBoard, cleanMap, TYPES } from '../public/shared/map.js';
+import { TILE_H, tileW } from '../public/shared/track.js';
 import { HOUSES, JOBS, RULES, TREASURES } from '../public/shared/catalog.js';
 import { PRESETS } from '../public/shared/presets.js';
 
@@ -153,4 +154,20 @@ test('万円だったころの自作マップは、ドルのマップに読み�
   assert.deepEqual(m.sections[0].spaces.map((x) => x.type), ['money', 'treasure', 'marry', 'job', 'pay', 'settle']);
   assert.equal(m.sections[0].spaces[0].amount, 10000); assert.equal(m.startCash, 5000);
   assert.deepEqual(cleanMap(m), m);
+});
+
+test('マスが重ならずに並び、スタートは左下の隅に置かれる', () => {
+  const list = (n) => Array.from({ length: n }, () => ({ type: 'money', title: 'お金', text: '', amount: 1000 }));
+  const road = (n) => ({ kind: 'road', scene: 'dawn', name: '道', spaces: list(n) });
+  const fork = (a, b, scene = 'noon') => ({ kind: 'fork', scene, title: '分岐', text: '', a: { name: 'A', desc: '', fee: 0, spaces: list(a) }, b: { name: 'B', desc: '', fee: 0, spaces: list(b) } });
+  const own = [[road(5)], [road(120)], [road(4), fork(115, 1)], [road(4), fork(5, 5)], Array.from({ length: 16 }, (_, i) => fork(3, 4, i % 2 ? 'dusk' : 'night'))].map((sections) => cleanMap({ v: 2, title: 'x', sections }));
+  for (const map of [...PRESETS, ...own]) {
+    const { spaces, roads, width, height } = buildBoard(map);
+    assert.ok(spaces[0].x < width / 3 && spaces[0].y > height * 0.7);
+    assert.equal(roads.length, spaces.reduce((n, s) => n + s.next.length, 0));
+    spaces.forEach((a, i) => {
+      assert.ok(a.x > 60 && a.x < width - 60 && a.y > 50 && a.y < height - 50);
+      for (const b of spaces.slice(0, i)) assert.ok(Math.abs(a.x - b.x) >= (tileW(a) + tileW(b)) / 2 + 8 || Math.abs(a.y - b.y) >= TILE_H + 8, `${map.title} ${b.id}と${a.id}が近すぎる`);
+    });
+  }
 });

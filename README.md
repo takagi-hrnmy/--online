@@ -41,6 +41,7 @@ npm start
 - タイトル: `public/shared/title.js`
 - 職業カード、お宝、家、保険、金額のきまり: `public/shared/catalog.js`
 - はじめから入っているマップ: `public/shared/presets.js`
+- 道の形とマスの間隔: `public/shared/track.js`
 - ルール: `public/shared/engine.js`
 
 ## テストと体験版

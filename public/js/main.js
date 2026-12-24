@@ -185,7 +185,7 @@ function lobby() {
 }
 
 function lookMap(m) {
-  sheet({ title: m.title, body: '<div class="board lookboard"></div>', setup: (d) => { d.classList.add('tall'); new BoardView($('.board', d), m, (s) => toast(`${tileMark(s)} ${s.title}：${s.text}`)); } });
+  sheet({ title: m.title, body: '<div class="board lookboard"></div>', setup: (d) => { d.classList.add('tall'); new BoardView($('.board', d), m, (s) => toast(`${tileMark(s)} ${s.title}：${s.text}`), { whole: true }); } });
 }
 
 async function chooseMap() {

@@ -31,8 +31,13 @@ export function openEditor(root, map, { save, exit }) {
     saving = saving.then(() => save(clean)).then(() => { if (!dirty) state.textContent = '保存しました'; }, (e) => { dirty = true; state.textContent = `未保存: ${e.message}`; state.className = 'state bad'; });
     return saving;
   }
+  let board = null;
   function preview() {
-    try { const el = $('.preview .board', root); const top = el.scrollTop; const next = el.cloneNode(false); new BoardView(next, cleanMap(m), (s) => sheet({ title: s.title, body: `<p>${esc(s.text || tileMark(s))}</p>` })); el.replaceWith(next); next.scrollTop = top; } catch { /* 直すまで前の表示を残す */ }
+    try {
+      const el = $('.preview .board', root); const next = el.cloneNode(false);
+      const map = cleanMap(m); el.replaceWith(next);
+      board = new BoardView(next, map, (s) => sheet({ title: s.title, body: `<p>${esc(s.text || tileMark(s))}</p>` }), board ? { from: board.state } : { whole: true });
+    } catch { /* 直すまで前の表示を残す */ }
   }
   // 変更を1つの操作としてまとめ、取り消せるようにする
   function change(fn, redraw = true) {
@@ -63,7 +68,7 @@ export function openEditor(root, map, { save, exit }) {
           <button class="mv" data-e="secup" data-i="${i}" aria-label="この区間を上へ"${i ? '' : ' disabled'}>↑</button><button class="mv" data-e="secdown" data-i="${i}" aria-label="この区間を下へ"${i < m.sections.length - 1 ? '' : ' disabled'}>↓</button><button class="mv wide" data-e="secdel" data-i="${i}">削除</button></header>
         <div class="two"><label>${s.kind === 'fork' ? '分岐点の名前' : '区間の名前'}<input id="f-${i}-name" data-f="sections.${i}.${s.kind === 'fork' ? 'title' : 'name'}" maxlength="${LIMITS.title}" value="${esc(s.kind === 'fork' ? s.title : s.name)}"></label>
         <label>風景<select id="f-${i}-scene" data-f="sections.${i}.scene">${opts(SCENES, s.scene)}</select></label></div>
-        ${s.kind === 'fork' ? `<label>説明<input id="f-${i}-text" data-f="sections.${i}.text" maxlength="${LIMITS.text}" value="${esc(s.text)}"></label><div class="forks">${route(s, i, 'a', '左の道')}${route(s, i, 'b', '右の道')}</div>` : rows(s.spaces, String(i))}</section>`).join('')}
+        ${s.kind === 'fork' ? `<label>説明<input id="f-${i}-text" data-f="sections.${i}.text" maxlength="${LIMITS.text}" value="${esc(s.text)}"></label><div class="forks">${route(s, i, 'a', '1つめの道')}${route(s, i, 'b', '2つめの道')}</div>` : rows(s.spaces, String(i))}</section>`).join('')}
       <div class="row addsec"><button class="btn" data-e="addroad">道を追加</button><button class="btn" data-e="addfork">わかれ道を追加</button></div>`;
     buttons();
   }
@@ -153,7 +158,7 @@ export function openEditor(root, map, { save, exit }) {
         if (m.sections.length >= LIMITS.sections) { toast(`区間は${LIMITS.sections}個までです`); return; }
         const scene = m.sections.at(-1)?.scene ?? 'dawn';
         const side = (name) => ({ name, desc: '', fee: 0, spaces: [spaceOf('money'), spaceOf('memory')] });
-        change(() => m.sections.push(b.dataset.e === 'addroad' ? { kind: 'road', scene, name: '', spaces: [spaceOf('money')] } : { kind: 'fork', scene, title: 'わかれ道', text: '', a: side('左の道'), b: side('右の道') }));
+        change(() => m.sections.push(b.dataset.e === 'addroad' ? { kind: 'road', scene, name: '', spaces: [spaceOf('money')] } : { kind: 'fork', scene, title: 'わかれ道', text: '', a: side('1つめの道'), b: side('2つめの道') }));
         main.lastElementChild.scrollIntoView({ block: 'end' });
         break;
       }

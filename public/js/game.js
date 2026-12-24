@@ -83,6 +83,9 @@ export class GameView {
     this.shown = this.g.players.map((p) => p.cash);
     this.active = this.g.phase === 'over' ? -1 : this.g.turn;
     this.board.setActive(this.active);
+    const mine = this.g.phase !== 'over' && this.g.turn === this.mine;
+    if (mine && !this.wasMine) this.board.track(); // 自分の番になったら、自分のコマへもどす
+    this.wasMine = mine;
     this.board.focus(this.g.players[this.g.turn].pos, this.running);
     this.chips(); this.dock();
     if (this.g.phase === 'over') { this.results(); return; }
@@ -97,7 +100,7 @@ export class GameView {
     const p = this.g.players[e.p];
     if (e.p !== undefined && this.active !== e.p) { this.active = e.p; this.board.setActive(e.p); this.chips(); this.dock(true); }
     if (e.t === 'spin') await this.spin(e.n, `${p.name}さん ${e.why === 'すすむ' ? '' : e.why}`, ms);
-    else if (e.t === 'move') { await this.board.walk(e.p, e.path, 260, sfx.step); await wait(300); } else if (e.t === 'card') {
+    else if (e.t === 'move') { if (e.p === this.mine) this.board.track(); await this.board.walk(e.p, e.path, 260, sfx.step); await wait(300); } else if (e.t === 'card') {
       const s = this.board.board.spaces[e.space];
       this.cash(e.cash);
       (e.delta > 0 ? sfx.gain : e.delta < 0 ? sfx.loss : sfx.card)();
@@ -259,7 +262,7 @@ export class GameView {
     const rows = [['所持金', usd(this.shown[i])], ['約束手形', p.notes ? `${p.notes}枚（決算日に${usd(p.notes * RULES.noteDue)}返済）` : 'なし'], ['職業', jobOf(p)?.name ?? 'なし（日雇い）'],
       ['同乗者', riders(p) ? [p.married && '結婚相手', p.kids && `子ども${p.kids}人`, p.pets && `犬${p.pets}匹`].filter(Boolean).join('、') : 'なし'],
       ['株券', `${p.shares}枚`], ['保険証券', p.insurance.map((x) => INSURANCE[x].name).join('、') || 'なし']];
-    sheet({ title: i === this.mine ? '手持ち' : `${p.name}さんの手持ち`, body: `${hand.length ? `<div class="hand">${hand.join('')}</div>` : ''}<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => this.board.focus(p.pos) });
+    sheet({ title: i === this.mine ? '手持ち' : `${p.name}さんの手持ち`, body: `${hand.length ? `<div class="hand">${hand.join('')}</div>` : ''}<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => { this.board.track(); this.board.focus(p.pos); } });
   }
 
   results() {
