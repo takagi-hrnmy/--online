@@ -1,58 +1,80 @@
-// キャラクターの絵、ユーザーアイコン、スタンプ、ルーレットのSVG。
+// ユーザーアイコン、スタンプ、お札、ルーレットのSVG。
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export const COLORS = ['#e8352e', '#1f7fe0', '#2fa84f', '#f59a0c', '#8a4fd3', '#ee5a9b', '#0fa5a5', '#7a5230'];
-export const COLOR_NAMES = ['赤', '青', '緑', 'だいだい', 'むらさき', 'ピンク', '水色', '茶'];
+// プレイヤーの色(コマの台座の色)
+export const COLORS = ['#bf2a20', '#1f5fa8', '#2e7d46', '#d07c10', '#6f45a0', '#bf4a7e', '#1b8585', '#6d4a2f'];
 
-const INK = '#2b2440';
-const eyes = (x = 16, y = 56, r = 4.5) => `<circle cx="${50 - x}" cy="${y}" r="${r}" fill="${INK}"/><circle cx="${50 + x}" cy="${y}" r="${r}" fill="${INK}"/>`;
-const smile = (y = 68, w = 7) => `<path d="M${50 - w} ${y}q${w} ${w} ${w * 2} 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-const blush = '<circle cx="24" cy="68" r="5" fill="#ff7d8e" opacity=".55"/><circle cx="76" cy="68" r="5" fill="#ff7d8e" opacity=".55"/>';
-const head = (fill, rx = 34, ry = 30) => `<ellipse cx="50" cy="60" rx="${rx}" ry="${ry}" fill="${fill}"/>`;
-
+// 型抜きした象牙色のシルエット。--i が図柄、--k が抜きの色。
+const I = '#f6ecd6';
 const DRAW = {
-  cat: `<path d="M20 52 22 20l22 16zM80 52 78 20 56 36z" fill="#f2a23a"/><path d="M27 40l1-11 9 7zM73 40l-1-11-9 7z" fill="#ffd0c2"/>${head('#f2a23a')}<path d="M50 31v12M41 33l2 9M59 33l-2 9" stroke="#c9741a" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="71" rx="14" ry="10" fill="#fff4e2"/>${eyes()}<path d="M47 65h6l-3 4z" fill="#d9576a"/><path d="M50 69q-4 6-8 2M50 69q4 6 8 2" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`,
-  dog: `${head('#f7e3c4')}<path d="M50 30c18 0 30 10 33 26-12 4-22-2-24-14z" fill="#a9683a"/><path d="M22 34C8 36 8 62 18 72c8-4 12-20 12-32zM78 34c14 2 14 28 4 38-8-4-12-20-12-32z" fill="#8a5029"/>${eyes()}<ellipse cx="50" cy="65" rx="6" ry="4.5" fill="${INK}"/><path d="M50 69v4q-5 6-9 1M50 73q5 6 9 1" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`,
-  bear: `<circle cx="24" cy="34" r="12" fill="#8b5a36"/><circle cx="76" cy="34" r="12" fill="#8b5a36"/><circle cx="24" cy="34" r="6" fill="#d9a77c"/><circle cx="76" cy="34" r="6" fill="#d9a77c"/>${head('#8b5a36')}<ellipse cx="50" cy="70" rx="15" ry="11" fill="#e8c6a0"/>${eyes()}<ellipse cx="50" cy="65" rx="5" ry="4" fill="${INK}"/>${smile(72, 5)}`,
-  rabbit: `<ellipse cx="35" cy="24" rx="9" ry="22" fill="#fff"/><ellipse cx="65" cy="24" rx="9" ry="22" fill="#fff"/><ellipse cx="35" cy="26" rx="4" ry="15" fill="#ffb3c4"/><ellipse cx="65" cy="26" rx="4" ry="15" fill="#ffb3c4"/>${head('#fff', 31, 27)}${blush}${eyes(14, 58)}<path d="M47 66h6l-3 4z" fill="#ee6c86"/>${smile(71, 5)}`,
-  panda: `<circle cx="24" cy="35" r="11" fill="${INK}"/><circle cx="76" cy="35" r="11" fill="${INK}"/>${head('#fff')}<ellipse cx="34" cy="57" rx="9" ry="11" fill="${INK}" transform="rotate(20 34 57)"/><ellipse cx="66" cy="57" rx="9" ry="11" fill="${INK}" transform="rotate(-20 66 57)"/><circle cx="35" cy="56" r="4" fill="#fff"/><circle cx="65" cy="56" r="4" fill="#fff"/><ellipse cx="50" cy="68" rx="5" ry="3.6" fill="${INK}"/>${smile(74, 5)}`,
-  frog: `<circle cx="30" cy="36" r="14" fill="#58b947"/><circle cx="70" cy="36" r="14" fill="#58b947"/>${head('#58b947', 36, 27)}<circle cx="30" cy="36" r="9" fill="#fff"/><circle cx="70" cy="36" r="9" fill="#fff"/><circle cx="31" cy="37" r="4.6" fill="${INK}"/><circle cx="69" cy="37" r="4.6" fill="${INK}"/>${blush}<path d="M30 66q20 16 40 0" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`,
-  chick: `<path d="M50 32c-6-8-2-14 2-16-1 5 6 5 5 12z" fill="#f2a200"/>${head('#ffdc3d', 33, 31)}${blush}${eyes()}<path d="M41 64q9-7 18 0-9 12-18 0z" fill="#f2801c"/>`,
-  fox: `<path d="M16 50 20 16l24 20zM84 50 80 16 56 36z" fill="#e8682a"/><path d="M23 36l2-10 9 8zM77 36l-2-10-9 8z" fill="${INK}"/><path d="M14 52q36-36 72 0-10 34-36 38-26-4-36-38z" fill="#e8682a"/><path d="M14 52q20 0 36 38-26-4-36-38zM86 52q-20 0-36 38 26-4 36-38z" fill="#fff5ea"/>${eyes(15, 58)}<ellipse cx="50" cy="82" rx="5" ry="4" fill="${INK}"/>`,
-  penguin: `${head('#33476e', 34, 32)}<path d="M50 46c8-12 26-4 24 14-2 18-14 28-24 28s-22-10-24-28c-2-18 16-26 24-14z" fill="#fff"/>${blush}${eyes(13, 58)}<path d="M42 66h16l-8 9z" fill="#f59a0c"/>`,
-  robot: `<path d="M50 30V18" stroke="#6d7c94" stroke-width="4"/><circle cx="50" cy="15" r="6" fill="#e8352e"/><rect x="10" y="50" width="10" height="20" rx="4" fill="#6d7c94"/><rect x="80" y="50" width="10" height="20" rx="4" fill="#6d7c94"/><rect x="18" y="30" width="64" height="56" rx="14" fill="#b9c8dc"/><rect x="26" y="40" width="48" height="24" rx="10" fill="${INK}"/><circle cx="39" cy="52" r="5" fill="#5df0d0"/><circle cx="61" cy="52" r="5" fill="#5df0d0"/><path d="M36 75h28" stroke="${INK}" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 8"/>`,
-  boy: `${head('#ffd9b5', 31, 29)}<path d="M18 56c-4-26 14-38 34-37 20 0 34 14 30 37-6-4-9-10-10-15-12 5-30 5-40-2-2 8-7 14-14 17z" fill="#4a3426"/>${blush}${eyes(14, 60)}${smile(71)}`,
-  girl: `<path d="M16 88C8 50 18 20 50 19s42 31 34 69z" fill="#7a3b22"/>${head('#ffd9b5', 29, 28)}<path d="M21 54c2-14 14-22 28-23 14 1 27 8 30 23-12-2-20-7-25-14-6 8-19 13-33 14z" fill="#7a3b22"/><circle cx="76" cy="32" r="7" fill="#ee5a9b"/>${blush}${eyes(13, 60)}${smile(71)}`,
+  hat: (k) => `<path d="M31 27q19-6 38 0l-4 38H35z" fill="${I}"/><path d="M34 54h32l-1 9H35z" fill="${k}"/><path d="M17 63q33 13 66 0 3 11-33 13-36-2-33-13z" fill="${I}"/>`,
+  car: (k) => `<path d="M14 61q0-10 12-12l9-14q2-3 6-3h20q4 0 7 3l10 13q9 2 9 11v7H14z" fill="${I}"/><path d="M37 47l6-9h7v9zM54 38h7l8 9H54z" fill="${k}"/><circle cx="31" cy="67" r="9" fill="${I}" stroke="${k}" stroke-width="3.5"/><circle cx="70" cy="67" r="9" fill="${I}" stroke="${k}" stroke-width="3.5"/>`,
+  ship: (k) => `<path d="M48 18v44H22q4-28 26-44zM53 26q22 12 24 36H53z" fill="${I}"/><path d="M15 66h70q-5 14-16 16H31q-11-2-16-16z" fill="${I}"/><path d="M27 73h46" stroke="${k}" stroke-width="3"/>`,
+  crown: (k) => `<path d="M20 68l-6-34 19 14 17-25 17 25 19-14-6 34z" fill="${I}"/><path d="M20 73h60v8H20z" fill="${I}"/><circle cx="50" cy="55" r="5" fill="${k}"/><circle cx="32" cy="58" r="3.4" fill="${k}"/><circle cx="68" cy="58" r="3.4" fill="${k}"/><circle cx="14" cy="32" r="4" fill="${I}"/><circle cx="50" cy="20" r="4.5" fill="${I}"/><circle cx="86" cy="32" r="4" fill="${I}"/>`,
+  key: (k) => `<g transform="rotate(-45 50 50)"><circle cx="28" cy="50" r="17" fill="${I}"/><circle cx="28" cy="50" r="8" fill="${k}"/><path d="M42 45h46v18h-8V55h-7v11h-8V55H42z" fill="${I}"/></g>`,
+  cup: (k) => `<path d="M22 40h48v18q0 18-24 18T22 58z" fill="${I}"/><path d="M70 45q16-2 15 10-2 11-18 11" fill="none" stroke="${I}" stroke-width="6"/><path d="M16 80h60" stroke="${I}" stroke-width="5" stroke-linecap="round"/><path d="M36 33q-5-6 0-11t0-9M53 33q-5-6 0-11t0-9" stroke="${I}" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M29 47v10" stroke="${k}" stroke-width="3" stroke-linecap="round"/>`,
+  guitar: (k) => `<g transform="rotate(40 50 50)"><path d="M46 6h8v40h-8z" fill="${I}"/><path d="M43 3h14v11H43z" fill="${I}"/><path d="M50 40q17 0 14 13-2 6 3 11 8 9 0 20-7 8-17 8t-17-8q-8-11 0-20 5-5 3-11-3-13 14-13z" fill="${I}"/><circle cx="50" cy="62" r="7" fill="${k}"/><path d="M42 79h16" stroke="${k}" stroke-width="3.5"/></g>`,
+  plane: (k) => `<path d="M84 17q5 5-2 13L67 44l8 34-7 6-15-28-15 14 2 11-6 5-7-15-15-7 5-6 11 2 14-15-28-15 6-7 34 8 14-15q8-7 13-3z" fill="${I}"/><path d="M73 24l4 4" stroke="${k}" stroke-width="3.5" stroke-linecap="round"/>`,
+  camera: (k) => `<path d="M14 36q0-5 5-5h14l5-9h24l5 9h14q5 0 5 5v35q0 5-5 5H19q-5 0-5-5z" fill="${I}"/><circle cx="50" cy="53" r="16" fill="${k}"/><circle cx="50" cy="53" r="9.5" fill="${I}"/><circle cx="76" cy="40" r="3" fill="${k}"/>`,
+  knight: (k) => `<path d="M35 72q-2-17 13-29-8 3-12 9l-9-3q-1-9 7-17l4-15 9 7q23 0 25 27 1 11-3 21z" fill="${I}"/><path d="M27 76h47v8H27z" fill="${I}"/><circle cx="45" cy="33" r="3.2" fill="${k}"/><path d="M59 33q7 10 5 27" stroke="${k}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+  cat: (k) => `<path d="M38 13l8 7h8l8-7 1 17q2 9-5 13 13 11 13 30v10H30V73q0-19 12-30-7-4-5-13z" fill="${I}"/><path d="M71 80q15-3 13-19-1-9-7-7" stroke="${I}" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="45" cy="30" r="2.4" fill="${k}"/><circle cx="55" cy="30" r="2.4" fill="${k}"/><path d="M50 66v17" stroke="${k}" stroke-width="3"/>`,
+  tree: (k) => `<path d="M50 12l18 23h-9l16 20H63l15 18H22l15-18H25l16-20h-9z" fill="${I}"/><path d="M45 73h10v13H45z" fill="${I}"/><path d="M50 30v38" stroke="${k}" stroke-width="3"/>`,
 };
 
 const okUrl = (u) => (/^(\/(icon|stamp)\/[\w-]+(\?v=\d+)?|data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+)$/.test(u) ? u : '');
 
-// 丸いアイコン。写真でもキャラクターでも同じ大きさの正方形に収まる。
+// 丸いアイコン。写真でも絵柄でも同じ大きさの正方形に収まる。
 export function iconHtml(icon, label = '') {
   const a11y = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
   if (icon?.kind === 'photo') return `<img class="ico" src="${okUrl(icon.url)}" alt="${esc(label)}" draggable="false">`;
-  return `<svg class="ico" viewBox="0 0 100 100" ${a11y}><rect width="100" height="100" fill="${esc(icon?.back ?? '#ffd21f')}"/>${DRAW[icon?.face] ?? DRAW.cat}</svg>`;
+  const back = esc(icon?.back ?? '#a8281f');
+  return `<svg class="ico" viewBox="0 0 100 100" ${a11y}><rect width="100" height="100" fill="${back}"/><circle cx="50" cy="50" r="45" fill="none" stroke="#f6ecd6" stroke-opacity=".55" stroke-width="1.6"/><g transform="translate(11 11) scale(.78)">${(DRAW[icon?.face] ?? DRAW.hat)(back)}</g></svg>`;
 }
 
+// 絵柄のスタンプはゴム印、画像のスタンプは写真の札として見せる。
 export function stampHtml(s) {
-  return `<span class="stamp">${iconHtml(s.icon)}<b>${esc(s.label)}</b></span>`;
+  if (s.icon?.kind === 'photo') return `<span class="stamp pic">${iconHtml(s.icon)}<b>${esc(s.label)}</b></span>`;
+  const c = esc(s.icon?.back ?? '#a8281f');
+  return `<span class="stamp seal" style="--s:${c}"><svg viewBox="0 0 100 100" aria-hidden="true"><g style="--x:0">${(DRAW[s.icon?.face] ?? DRAW.hat)('#fbf6ea').replaceAll(I, c)}</g></svg><b>${esc(s.label)}</b></span>`;
 }
 
-const SEG = ['#e8352e', '#ffd21f', '#1f7fe0', '#ff8f1f', '#2fa84f', '#ee5a9b', '#ffd21f', '#8a4fd3', '#ff8f1f', '#0fa5a5'];
-const pt = (r, deg) => { const t = ((deg - 90) * Math.PI) / 180; return `${(100 + r * Math.cos(t)).toFixed(2)} ${(100 + r * Math.sin(t)).toFixed(2)}`; };
+const NOTES = [[500, '#8e3b33', '#f0d9cf'], [100, '#3c5f86', '#d8e2ea'], [50, '#3f6b4c', '#d9e6d6'], [10, '#7a6234', '#eee3c6']];
+export function noteHtml(v) {
+  const [, c, p] = NOTES.find((n) => n[0] === v);
+  const wave = Array.from({ length: 5 }, (_, i) => `<ellipse cx="80" cy="37" rx="${20 + i * 3}" ry="${11 + i * 3.4}" transform="rotate(${i * 36} 80 37)" fill="none" stroke="${c}" stroke-width=".7" opacity=".7"/>`).join('');
+  return `<svg class="note" viewBox="0 0 160 74" aria-hidden="true"><rect x=".5" y=".5" width="159" height="73" rx="2" fill="${p}" stroke="${c}" stroke-opacity=".5"/><rect x="6" y="6" width="148" height="62" fill="none" stroke="${c}" stroke-width="2.4"/><rect x="10" y="10" width="140" height="54" fill="none" stroke="${c}" stroke-width=".8"/>${wave}<text x="80" y="47" text-anchor="middle" font-size="28" font-weight="800" fill="${c}" stroke="${p}" stroke-width="4" paint-order="stroke">${v}</text><text x="18" y="25" font-size="12" font-weight="800" fill="${c}">${v}</text><text x="142" y="58" text-anchor="end" font-size="12" font-weight="800" fill="${c}">${v}</text><text x="142" y="24" text-anchor="end" font-size="8.5" font-weight="700" fill="${c}">万円</text><text x="18" y="58" font-size="8.5" font-weight="700" fill="${c}">万円</text></svg>`;
+}
+// 金額をお札の束で見せる(多いときは大きい札から5枚まで)
+export function notesHtml(n) {
+  let left = Math.abs(n); const list = [];
+  for (const [v] of NOTES) while (left >= v && list.length < 5) { list.push(v); left -= v; }
+  if (!list.length) list.push(10);
+  const mid = (list.length - 1) / 2;
+  return `<div class="notes${n < 0 ? ' paid' : ''}">${list.map((v, i) => `<i style="transform:translateX(-50%) translateX(${(i - mid) * 20}px) rotate(${(i - mid) * 7}deg)">${noteHtml(v)}</i>`).join('')}</div>`;
+}
+
+const SEG = ['#c8281e', '#e2701a', '#e9b41c', '#7da32c', '#2c8646', '#1f8f94', '#2468b0', '#3f469c', '#7a3f97', '#bf3a74'];
+const pt = (r, deg) => { const t = ((deg - 90) * Math.PI) / 180; return [(100 + r * Math.cos(t)).toFixed(2), (100 + r * Math.sin(t)).toFixed(2)]; };
+let wheels = 0;
+// 樹脂の台座に載った回転盤。.disc だけが回り、光と影は動かない。
 export function wheelHtml() {
+  wheels += 1;
+  const id = `w${wheels}`;
   const segs = SEG.map((c, i) => {
     const a = i * 36;
-    const dark = c === '#ffd21f';
-    return `<path d="M100 100L${pt(86, a - 18)}A86 86 0 0 1 ${pt(86, a + 18)}z" fill="${c}" stroke="#fff" stroke-width="2"/>
-      <text transform="rotate(${a} 100 100)" x="100" y="42" text-anchor="middle" font-size="25" font-weight="900" fill="${dark ? INK : '#fff'}">${i + 1}</text>`;
+    return `<path d="M100 100L${pt(78, a - 18).join(' ')}A78 78 0 0 1 ${pt(78, a + 18).join(' ')}z" fill="${c}" stroke="#fbf6ea" stroke-width="1.4"/>
+      <text transform="rotate(${a} 100 100)" x="100" y="47" text-anchor="middle" font-size="24" font-weight="800" fill="#fffaf0" stroke="#1d130c" stroke-opacity=".35" stroke-width="1.6" paint-order="stroke">${i + 1}</text>`;
   }).join('');
-  const pins = SEG.map((_, i) => `<circle cx="${pt(90, i * 36 + 18).split(' ')[0]}" cy="${pt(90, i * 36 + 18).split(' ')[1]}" r="3.4" fill="#fff"/>`).join('');
-  return `<svg class="wheel" viewBox="0 0 200 206" aria-hidden="true">
-    <ellipse cx="100" cy="108" rx="97" ry="97" fill="#1b1533" opacity=".28"/>
-    <circle cx="100" cy="100" r="97" fill="#fff"/><circle cx="100" cy="100" r="93" fill="#c9252b"/>
-    <g class="disc">${segs}${pins}
-      <circle cx="100" cy="100" r="25" fill="#fff"/><circle cx="100" cy="100" r="20" fill="#ffd21f"/>
-      <rect x="95" y="83" width="10" height="34" rx="5" fill="#c9252b"/><rect x="83" y="95" width="34" height="10" rx="5" fill="#c9252b"/></g>
-    <path d="M100 26 88 0h24z" fill="${INK}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>`;
+  const pegs = SEG.map((_, i) => { const [x, y] = pt(73, i * 36 + 18); return `<circle cx="${x}" cy="${y}" r="3.3" fill="#fffaf0" stroke="#1d130c" stroke-opacity=".4" stroke-width=".8"/>`; }).join('');
+  return `<svg class="wheel" viewBox="0 0 200 212" aria-hidden="true"><defs>
+      <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#cfc3a8"/></linearGradient>
+      <radialGradient id="${id}s" cx=".34" cy=".26" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>
+      <radialGradient id="${id}k" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#b9ac90"/></radialGradient></defs>
+    <circle cx="103" cy="110" r="97" fill="#000" opacity=".38"/><circle cx="100" cy="104" r="97" fill="#a4967a"/><circle cx="100" cy="100" r="97" fill="url(#${id}b)"/>
+    <circle cx="100" cy="100" r="84" fill="#1d130c" opacity=".55"/>
+    <g class="disc"><circle cx="100" cy="100" r="80" fill="#fbf6ea"/>${segs}${pegs}<circle cx="100" cy="100" r="24" fill="#fbf6ea"/></g>
+    <circle cx="100" cy="100" r="80" fill="url(#${id}s)" pointer-events="none"/>
+    <circle cx="102" cy="104" r="20" fill="#000" opacity=".3"/><circle cx="100" cy="100" r="19" fill="url(#${id}k)"/>
+    <g class="disc grip"><rect x="96" y="84" width="8" height="32" rx="4" fill="#d9cdb3" stroke="#8f8165" stroke-width=".8"/></g>
+    <path d="M90 2h20l-3 22-7 14-7-14z" transform="translate(2 3)" fill="#000" opacity=".35"/><path d="M90 2h20l-3 22-7 14-7-14z" fill="#b3261e" stroke="#fffaf0" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }

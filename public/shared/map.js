@@ -5,7 +5,7 @@
 //   分かれ道 { kind:'fork', scene, title, text, a:{name,desc,fee,spaces}, b:{...} }
 // スタート・ゴール・分岐点は自動で置かれるので、データには含めない。
 
-export const SCENES = { dawn: 'あさ', noon: 'ひる', dusk: 'ゆうがた', night: 'よる' };
+export const SCENES = { dawn: '学校の町', noon: '都会', dusk: '海辺', night: '高原' };
 
 // amount: 編集できる数値の範囲。stop: 通りすぎずに必ず止まる。
 export const TYPES = {
@@ -81,9 +81,9 @@ export function cleanMap(raw) {
 }
 
 export const MAP_W = 400;
-export const BANNER = 190; // 時間帯の境目に置く風景の高さ
+export const BANNER = 176; // 時代の境目に置く見出しと模型の高さ
 const COLS = [54, 151, 249, 346];
-const ROW = 108;
+const ROW = 112;
 
 export function buildBoard(map) {
   const spaces = []; const zones = [];

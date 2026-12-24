@@ -47,7 +47,7 @@ export class Room {
 
   cpuIcon() {
     const free = FACES.filter((f) => !this.members.some((m) => m.icon?.face === f));
-    return { kind: 'face', face: free[Math.floor(this.rng() * free.length)] ?? 'robot', back: BACKS[Math.floor(this.rng() * BACKS.length)] };
+    return { kind: 'face', face: free[Math.floor(this.rng() * free.length)] ?? FACES[0], back: BACKS[Math.floor(this.rng() * BACKS.length)] };
   }
 
   uniqueName(name) {

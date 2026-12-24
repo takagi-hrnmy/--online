@@ -1,13 +1,13 @@
 // 盤面の描画。地面・道・マスは1枚のSVG、コマはその上に重ねたHTML要素。
-import { BANNER, buildBoard, MAP_W, TYPES } from '../shared/map.js';
+import { buildBoard, MAP_W, TYPES } from '../shared/map.js';
 import { COLORS, esc, iconHtml } from './icons.js';
 
 export const TILE = {
-  start: ['#2fa84f', '出'], goal: ['#e8352e', '終'], route: ['#e8352e', '分'],
-  pay: ['#2fa84f'], item: ['#8a4fd3'], memory: ['#ee5a9b'], duel: ['#e4572e'], child: ['#ff7fa8'], lot: ['#f59a0c'],
-  gift: ['#0fa5a5'], go: ['#1fa3c9'], first: ['#c79200'], luck: ['#f0672a'], warp: ['#3d3a66'], skip: ['#6d6a86'], tax: ['#7a5230'], job: ['#e8352e'], home: ['#e8352e'], house: ['#e8352e'],
+  start: ['#2c6e49'], goal: ['#a8281f'], route: ['#a8281f'], job: ['#a8281f'], home: ['#a8281f'], house: ['#a8281f'],
+  pay: ['#2f7f4f'], item: ['#6b4796'], memory: ['#b04c7a'], duel: ['#c2571f'], child: ['#c0607a'], lot: ['#a87412'],
+  gift: ['#1d7f7d'], go: ['#2f7fa3'], first: ['#8f6a10'], luck: ['#b5531f'], warp: ['#33324c'], skip: ['#5a5762'], tax: ['#6f5136'],
 };
-export const tileColor = (s) => (s.type === 'money' ? (s.amount < 0 ? '#d8452f' : '#1f7fe0') : TILE[s.type][0]);
+export const tileColor = (s) => (s.type === 'money' ? (s.amount < 0 ? '#b8372b' : '#2a65a3') : TILE[s.type][0]);
 export const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 export function tileMark(s) {
   if (s.type === 'money') return signed(s.amount);
@@ -18,38 +18,52 @@ export function tileMark(s) {
   return { start: 'スタート', goal: 'ゴール', pay: '給料日', item: 'カード', memory: '思い出', duel: '対決', child: '家族', lot: 'くじ', warp: 'トンネル', skip: '1回休み', tax: '税金', job: '就職', home: '暮らし', house: '住まい', route: 'わかれ道' }[s.type] ?? TYPES[s.type].name;
 }
 
+// ---- 盤面に置く立体の模型。光は左上から、影は右下へ落ちる ----
 const LAND = {
-  dawn: { sky: ['#ffd3a8', '#ffeec9'], land: '#a9dc6b', far: '#8fcf6d', tree: '#4fa84a', road: '#fff7e3', ink: '#2b2440' },
-  noon: { sky: ['#3fb6f2', '#bdeaff'], land: '#6cc954', far: '#52b34a', tree: '#2c8f45', road: '#fff7e3', ink: '#2b2440' },
-  dusk: { sky: ['#ff7a59', '#ffcf6b'], land: '#f3b552', far: '#e08a45', tree: '#b9562f', road: '#fff2d8', ink: '#2b2440' },
-  night: { sky: ['#1c2261', '#4a4fa8'], land: '#34509a', far: '#2a3f82', tree: '#1f7a78', road: '#e9ecff', ink: '#ffffff' },
+  dawn: { land: '#a9bd78', dot: '#8ea65f', leaf: '#6f8f45' },
+  noon: { land: '#8fb07c', dot: '#759a66', leaf: '#3f7048' },
+  dusk: { land: '#dcc592', dot: '#c7ab72', leaf: '#5d8a4c' },
+  night: { land: '#7fa08c', dot: '#678a77', leaf: '#2f5f4b' },
 };
-
-const tree = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="3" cy="17" rx="15" ry="4" fill="#1b1533" opacity=".15"/><rect x="-3" y="4" width="6" height="13" fill="#8a5a34"/><circle cy="-4" r="14" fill="${c}"/><path d="M0-18a14 14 0 0 1 0 28 18 18 0 0 0 0-28z" fill="#1b1533" opacity=".14"/></g>`;
-const cloud = (x, y, k = 1, o = 0.95) => `<path transform="translate(${x} ${y}) scale(${k})" d="M-30 10a11 11 0 0 1 4-21 16 16 0 0 1 30-5 13 13 0 0 1 22 10 9 9 0 0 1 2 16z" fill="#fff" opacity="${o}"/>`;
-const home = (x, y, wall, roof, w = 44) => `<g transform="translate(${x} ${y})"><path d="M0 0h${w}v-28H0z" fill="${wall}"/><path d="M${w * 0.62} 0h${w * 0.38}v-28h-${w * 0.38}z" fill="#1b1533" opacity=".12"/><path d="M-6-26 ${w / 2}-50 ${w + 6}-26z" fill="${roof}"/><path d="M8 0v-16h11V0z" fill="#7a4a2a"/><path d="M${w - 17}-20h10v10h-10z" fill="#bfeaff"/></g>`;
-const tower = (x, y, w, h, c, lit = '#fff3b0') => {
+const shade = (c, k) => { // k<0で暗く、k>0で明るく
+  const n = parseInt(c.slice(1), 16);
+  const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return `rgb(${f(n >> 16)} ${f((n >> 8) & 255)} ${f(n & 255)})`;
+};
+// 正面(w×h)と、右奥へ伸びる側面と天面
+function box(x, y, w, h, c, d = 12, lit = true) {
+  const e = d * 0.55;
   let win = '';
-  for (let r = 0; r < Math.floor((h - 14) / 16); r += 1) for (let k = 0; k < Math.floor((w - 8) / 12); k += 1) win += `M${x + 7 + k * 12} ${y - h + 9 + r * 16}h6v8h-6z`;
-  return `<path d="M${x} ${y}v-${h}h${w}v${h}z" fill="${c}"/><path d="M${x + w * 0.7} ${y}v-${h}h${w * 0.3}v${h}z" fill="#1b1533" opacity=".13"/><path d="${win}" fill="${lit}"/>`;
-};
+  if (lit) for (let r = 7; r < h - 9; r += 11) for (let k = 5; k < w - 6; k += 9) win += `M${x + k} ${y - h + r}h5v6h-5z`;
+  return `<path d="M${x} ${y}h${w}l${d} ${-e}l${h * 0.42} ${h * 0.12}l${-d} ${e + 3}h${-w}z" fill="#1d130c" opacity=".2"/>
+    <path d="M${x} ${y}v${-h}h${w}v${h}z" fill="${c}"/><path d="M${x + w} ${y}v${-h}l${d} ${-e}v${h}z" fill="${shade(c, -0.32)}"/><path d="M${x} ${y - h}l${d} ${-e}h${w}l${-d} ${e}z" fill="${shade(c, 0.35)}"/>${win ? `<path d="${win}" fill="${shade(c, -0.45)}"/>` : ''}`;
+}
+function house(x, y, wall, roof, w = 26) {
+  const h = 15; const d = 16; const e = 8;
+  return `<path d="M${x} ${y}h${w}l${d} ${-e}l14 5-${d} ${e + 2}z" fill="#1d130c" opacity=".2"/><path d="M${x} ${y}v${-h}l${w / 2} -13 ${w / 2} 13v${h}z" fill="${wall}"/><path d="M${x + w} ${y}v${-h}l${d} ${-e}v${h}z" fill="${shade(wall, -0.25)}"/>
+    <path d="M${x + w / 2} ${y - h - 13}l${d} ${-e} ${w / 2 + 3} 15-${d} ${e}z" fill="${roof}"/><path d="M${x + w / 2} ${y - h - 13}L${x - 3} ${y - h + 2}l${d} ${-e}L${x + w / 2 + d} ${y - h - 13 - e}z" fill="${shade(roof, 0.25)}"/><path d="M${x + w / 2 - 3.5} ${y}v-9h7v9z" fill="${shade(wall, -0.5)}"/>`;
+}
+const ball = (x, y, c, r = 9) => `<ellipse cx="${x + r * 0.7}" cy="${y + 2}" rx="${r * 1.2}" ry="${r * 0.42}" fill="#1d130c" opacity=".22"/><path d="M${x - 1.6} ${y + 1}v-7h3.2v7z" fill="#5b3b24"/><circle cx="${x}" cy="${y - r - 3}" r="${r}" fill="${c}"/><circle cx="${x - r * 0.28}" cy="${y - r - 3 - r * 0.3}" r="${r * 0.58}" fill="${shade(c, 0.24)}"/>`;
+const pine = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 2l22 3-8-7z" fill="#1d130c" opacity=".22"/><path d="M-1.6 2v-6h3.2v6z" fill="#5b3b24"/><path d="M0-32 10-3h-20z" fill="${c}"/><path d="M0-32v29h-10z" fill="${shade(c, 0.2)}"/></g>`;
+const peak = (x, y, w, h, c) => `<path d="M${x + w / 2} ${y}l${w * 0.42} 6h-${w * 0.7}z" fill="#1d130c" opacity=".18"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${w / 2} ${h}z" fill="${shade(c, -0.22)}"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${-w * 0.02} ${h * 0.5} ${w * 0.08} ${h * 0.5}z" fill="${shade(c, 0.12)}"/><path d="M${x} ${y - h}l${w * 0.15} ${h * 0.3}-${w * 0.09}-${h * 0.05}-${w * 0.05} ${h * 0.1}-${w * 0.09}-${h * 0.09}-${w * 0.07} ${h * 0.05}z" fill="#fbf6ea"/>`;
+const light = (x, y) => `<path d="M${x + 8} ${y}l30 7-32-1z" fill="#1d130c" opacity=".22"/><path d="M${x - 9} ${y}l3-44H${x + 6}l3 44z" fill="#fbf6ea"/><path d="M${x + 1} ${y}v-44h5l3 44z" fill="#d8ccb2"/><path d="M${x - 8} ${y - 14}l.8-11h14.4l.8 11z" fill="#a8281f"/><path d="M${x - 5} ${y - 44}v-8H${x + 5}v8z" fill="#e9b41c"/><path d="M${x - 8} ${y - 52}L${x} ${y - 60}l8 8z" fill="#a8281f"/>`;
+const yacht = (x, y) => `<path d="M${x - 15} ${y}h32l-6 8H${x - 9}z" fill="#fbf6ea"/><path d="M${x} ${y - 2}v-27l17 25z" fill="#fbf6ea"/><path d="M${x - 2} ${y - 2}v-22l-12 21z" fill="#a8281f"/>`;
 
-const SCENE = {
-  dawn: () => `<circle cx="306" cy="108" r="40" fill="#ff9d5c"/><circle cx="306" cy="108" r="54" fill="#ff9d5c" opacity=".25"/>${cloud(92, 48, 0.9)}${cloud(238, 34, 0.6, 0.8)}
-    <path d="M0 150Q80 84 190 140T400 118v72H0z" fill="#c6e58b"/><path d="M0 166q110-44 220-8t180-12v44H0z" fill="#a9dc6b"/>
-    <path d="M150 164v-44h100v44z" fill="#fff6e0"/><path d="M186 164v-66h28v66z" fill="#ffe9bd"/><path d="M180 100l20-20 20 20z" fill="#e8352e"/><path d="M144 122h36l-4-10h-26zM220 122h36l-6-10h-26z" fill="#c9252b"/><circle cx="200" cy="112" r="7" fill="#fff" stroke="#2b2440" stroke-width="2"/><path d="M200 112v-4M200 112h3" stroke="#2b2440" stroke-width="1.6"/><path d="M158 130h9v11h-9zM171 130h9v11h-9zM221 130h9v11h-9zM234 130h9v11h-9z" fill="#7fd3f7"/><path d="M194 164v-16h12v16z" fill="#7a4a2a"/>
-    ${tree(122, 152, '#ffa9c4', 1.1)}${tree(278, 154, '#ffa9c4', 1.2)}${tree(40, 160, '#ffb9cf', 1)}${tree(366, 160, '#ffa9c4', 0.9)}`,
-  noon: () => `<circle cx="70" cy="46" r="24" fill="#ffe14a"/>${cloud(170, 40, 1)}${cloud(330, 60, 0.8)}
-    <path d="M0 160Q60 120 130 146T400 130v60H0z" fill="#8fdc72"/>
-    ${tower(112, 164, 40, 84, '#ff8f1f')}${tower(156, 164, 34, 110, '#1f7fe0')}${tower(194, 164, 44, 70, '#ee5a9b')}${tower(242, 164, 32, 98, '#ffd21f', '#fff')}${home(48, 166, '#fff6e0', '#2fa84f')}${home(292, 166, '#fff', '#e8352e', 50)}
-    <path d="M0 162h400v28H0z" fill="#6cc954"/>${tree(28, 158, '#2c8f45')}${tree(372, 158, '#2c8f45', 1.1)}`,
-  dusk: () => `<circle cx="200" cy="112" r="44" fill="#fff0a8"/><circle cx="200" cy="112" r="62" fill="#fff0a8" opacity=".3"/>${cloud(74, 50, 0.9, 0.6)}${cloud(334, 40, 0.7, 0.6)}
-    <path d="M0 112h400v50H0z" fill="#e2566a"/><path d="M168 118h64M156 128h88M172 138h56M184 148h32" stroke="#fff0a8" stroke-width="4" stroke-linecap="round"/>
-    <path d="M286 122h48l-8 14h-32z" fill="#fff"/><path d="M308 120V84l24 32z" fill="#ffd21f"/><path d="M304 120V92l-14 24z" fill="#fff"/>
-    <path d="M0 156q70-22 150-4t250-4v42H0z" fill="#f3b552"/><path d="M60 166c2-30-2-46-8-60" stroke="#8a4a2c" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M52 106q-24-14-38 4 20-4 38-4zM52 106q24-18 42 0-22-6-42 0zM52 106q-8-24 10-32 2 18-10 32zM52 106q-26 6-26 24 14-16 26-24z" fill="#b9562f"/>`,
-  night: () => `<g fill="#fff">${[[30, 30, 1.6], [70, 62, 1.2], [110, 24, 2], [160, 50, 1.3], [206, 22, 1.6], [250, 64, 1.2], [352, 30, 1.8], [380, 74, 1.2], [140, 86, 1.1], [44, 92, 1.4]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g><path d="M318 32a30 30 0 1 0 18 52 34 34 0 0 1-18-52z" fill="#ffe98a"/>
-    <path d="M0 158 70 96l44 38 60-58 72 74 50-40 104 54v26H0z" fill="#3a479c"/><path d="M174 76l-20 20 14 4 8-6 10 8 8-6z" fill="#dfe6ff"/><path d="M0 164q120-20 220-4t180-6v36H0z" fill="#34509a"/>
-    ${home(150, 172, '#ffe9bd', '#8a4fd3', 54)}${tree(130, 164, '#1f7a78', 1.1)}${tree(232, 166, '#1f7a78', 0.9)}${tree(262, 164, '#1f7a78', 1.2)}`,
+// 模型の置き場所の候補。道やマスと重なるものは置かない。[x, y, 占める半径, 絵]
+const MODELS = {
+  dawn: [
+    [204, 96, 40, () => `${box(160, 100, 70, 24, '#efe3c4', 14)}${box(184, 100, 22, 42, '#f6ecd6', 14)}<path d="M184 58l14-14 14 6-6 8z" fill="#a8281f"/><circle cx="195" cy="72" r="5" fill="#fff" stroke="#1d130c"/>`],
+    [330, 92, 28, () => house(312, 96, '#f1e4c8', '#a8281f')], [376, 70, 16, (l) => ball(376, 72, '#c98a9a', 10)], [282, 78, 14, () => ball(282, 82, '#c98a9a', 11)], [128, 92, 14, () => ball(128, 96, '#c98a9a', 11)], [28, 104, 14, (l) => ball(28, 108, l.leaf, 9)],
+  ],
+  noon: [
+    [246, 90, 46, () => `${box(204, 104, 22, 44, '#c9b58d')}${box(231, 104, 24, 56, '#7c95a8')}${box(261, 104, 20, 34, '#b86b4a')}`], [330, 92, 34, () => `${box(306, 100, 22, 56, '#8f9f86')}${box(334, 100, 22, 38, '#d1ab62')}`],
+    [48, 92, 26, () => `${box(30, 100, 26, 44, '#9a7f95')}`], [104, 96, 22, () => house(90, 100, '#f1e4c8', '#3f6f8f')], [264, 92, 12, (l) => ball(262, 104, l.leaf, 9)],
+  ],
+  dusk: [[60, 92, 22, () => light(60, 100)], [330, 76, 22, () => yacht(330, 72)], [262, 58, 18, () => yacht(262, 54)], [130, 64, 18, () => yacht(130, 62)], [380, 122, 12, (l) => ball(376, 122, l.leaf, 9)], [24, 122, 12, (l) => ball(24, 124, l.leaf, 9)]],
+  night: [
+    [200, 84, 44, () => `${peak(226, 92, 84, 66, '#7c8a86')}${peak(182, 96, 74, 50, '#8d9a94')}`], [330, 88, 32, () => `${peak(330, 96, 86, 62, '#7c8a86')}`], [54, 92, 26, () => house(36, 98, '#c79b62', '#5b3b24', 30)],
+    [100, 92, 14, (l) => pine(100, 96, l.leaf, 1)], [274, 92, 10, (l) => pine(274, 102, l.leaf, 0.9)], [384, 104, 12, (l) => pine(382, 108, l.leaf, 0.9)],
+  ],
 };
 
 // 全角12文字までの題名を1〜2行に分ける
@@ -60,59 +74,74 @@ function lines(t) {
   return [c.slice(0, cut).join(''), c.slice(cut).join('')];
 }
 
+const TW = 95; const TH = 72; // マスの大きさ。横に並ぶとすき間なくつながる
+const wideTile = (s) => (s.stop && s.x === MAP_W / 2 ? 138 : TW);
+
 function tileSvg(s) {
-  const big = s.stop || s.type === 'start';
-  const w = big && s.x === MAP_W / 2 ? 132 : 88;
-  const h = 80; const x = s.x - w / 2; const y = s.y - h / 2;
-  const c = tileColor(s); const mark = tileMark(s);
-  const t = lines(s.title);
+  const w = wideTile(s); const x = s.x - w / 2; const y = s.y - TH / 2;
+  const mark = tileMark(s); const t = lines(s.title);
   const size = mark.length > 5 ? 14 : mark.length > 4 ? 16 : 20;
+  const edge = s.stop ? `<rect x="${x + 3.5}" y="${y + 3.5}" width="${w - 7}" height="${TH - 7}" rx="2" fill="none" stroke="#fbf0d4" stroke-width="1.2"/>` : '';
   return `<g class="tile" data-space="${s.id}" tabindex="0" role="button" aria-label="${esc(`${mark} ${s.title}`)}">
-    <rect x="${x + 2}" y="${y + 4}" width="${w}" height="${h}" rx="12" fill="#1b1533" opacity=".22"/>
-    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${c}"/>
-    <path d="M${x + 4} ${y + 36}h${w - 8}v${h - 48}a8 8 0 0 1-8 8h-${w - 24}a8 8 0 0 1-8-8z" fill="#fff"/>
-    <text x="${s.x}" y="${y + 26}" text-anchor="middle" font-size="${size}" font-weight="900" fill="#fff">${esc(mark)}</text>
-    ${t.map((l, i) => `<text x="${s.x}" y="${y + (t.length === 1 ? 60 : 53 + i * 15)}" text-anchor="middle" font-size="12" font-weight="800" fill="#2b2440"${[...l].length > 6 && w < 100 ? ` textLength="78" lengthAdjust="spacingAndGlyphs"` : ''}>${esc(l)}</text>`).join('')}</g>`;
+    <rect x="${x}" y="${y}" width="${w}" height="${TH}" rx="3" fill="${tileColor(s)}"/>${edge}
+    <text x="${s.x}" y="${y + 27}" text-anchor="middle" font-size="${size}" font-weight="900" fill="#fffaf0">${esc(mark)}</text>
+    <path d="M${s.x - 30} ${y + 35.5}h60" stroke="#fffaf0" stroke-opacity=".5" stroke-width=".8"/>
+    ${t.map((l, i) => `<text x="${s.x}" y="${y + (t.length === 1 ? 54 : 49 + i * 14)}" text-anchor="middle" font-size="12" font-weight="700" fill="#fffaf0"${[...l].length > 6 && w < 100 ? ' textLength="83" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(l)}</text>`).join('')}</g>`;
 }
 
-function roadPath(a, b) {
-  if (a.x === b.x || a.y === b.y) return `M${a.x} ${a.y}L${b.x} ${b.y}`;
-  const my = b.y - 54;
-  return `M${a.x} ${a.y}V${my - 12}Q${a.x} ${my} ${a.x + Math.sign(b.x - a.x) * 12} ${my}H${b.x - Math.sign(b.x - a.x) * 12}Q${b.x} ${my} ${b.x} ${my + 12}V${b.y}`;
-}
+const BEND = 56; // 横へ折れる位置(次のマスの中心からの距離)
+const corner = (a, b) => (a.x === b.x || a.y === b.y ? [] : [[a.x, b.y - BEND], [b.x, b.y - BEND]]);
+const roadPath = (a, b) => `M${a.x} ${a.y}${corner(a, b).map((p) => `L${p.join(' ')}`).join('')}L${b.x} ${b.y}`;
 
+const TOP = 18; // 座標0より上に足す余白
 export function boardSvg(board) {
   const { spaces, zones, height } = board;
-  const ground = zones.map((z) => {
-    const L = LAND[z.scene];
-    const id = `sky${z.y0}`;
-    return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L.sky[0]}"/><stop offset="1" stop-color="${L.sky[1]}"/></linearGradient>
-      <rect y="${z.y0 - 1}" width="400" height="${z.y1 - z.y0 + 2}" fill="${L.land}"/>
-`;
-  }).join('');
-  // 風景は道の上に重ねる。道は景色の向こうへ消え、手前からまた現れる。
-  const views = zones.map((z) => `<g transform="translate(0 ${z.y0 - TOP})"><rect width="400" height="${BANNER}" fill="url(#sky${z.y0})"/>${SCENE[z.scene]()}</g>`).join('');
-  const zoneAt = (y) => zones.findLast((z) => y >= z.y0) ?? zones[0];
-  let deco = '';
-  for (let y = 60; y < height - 40; y += 54) {
-    for (const x of [16, 103, 200, 297, 384]) {
-      const z = zoneAt(y);
-      if (y - z.y0 < 150 || z.y1 - y < 80) continue;
-      if (spaces.some((s) => Math.abs(s.x - x) < 84 && Math.abs(s.y - y) < 70)) continue;
-      if (((x * 7 + y * 13) % 5) < 2) continue;
-      deco += tree(x, y, LAND[z.scene].tree, 0.9);
+  const edges = spaces.flatMap((s) => s.next.map((n) => [s, spaces[n]]));
+  const segs = edges.flatMap(([a, b]) => { const p = [[a.x, a.y], ...corner(a, b), [b.x, b.y]]; return p.slice(1).map((q, i) => [p[i], q]); });
+  // 四角い範囲が、道(幅の半分22)やマスにかかるか
+  const hit = (x0, y0, x1, y1) => segs.some(([p, q]) => Math.max(p[0], q[0]) + 24 > x0 && Math.min(p[0], q[0]) - 24 < x1 && Math.max(p[1], q[1]) + 24 > y0 && Math.min(p[1], q[1]) - 24 < y1)
+    || spaces.some((s) => { const w = wideTile(s) / 2 + 3; return s.x + w > x0 && s.x - w < x1 && s.y + 40 > y0 && s.y - 40 < y1; });
+
+  let ground = ''; let art = ''; let folds = '';
+  zones.forEach((z, i) => {
+    const L = LAND[z.scene]; const top = z.y0 - (i ? 38 : TOP); const o = z.y0 - 6;
+    const end = i === zones.length - 1 ? height : zones[i + 1].y0 - 38;
+    ground += `<pattern id="g${i}" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M3 4h2M10 11h2" stroke="${L.dot}" stroke-width="1.1"/></pattern><rect y="${top}" width="400" height="${end - top}" fill="${L.land}"/><rect y="${top}" width="400" height="${end - top}" fill="url(#g${i})"/>`;
+    if (z.scene === 'dusk') ground += `<path d="M0 ${top}h400v${o + 92 - top}q-60 22-130 6t-140 6-130-8z" fill="#f3e6c4"/><path d="M0 ${top}h400v${o + 82 - top}q-60 22-130 6t-140 6-130-8z" fill="#4c8ea3"/><path d="M26 ${o + 26}q8-5 16 0t16 0M196 ${o + 72}q8-5 16 0t16 0M340 ${o + 30}q8-5 16 0t16 0M88 ${o + 70}q8-5 16 0t16 0" fill="none" stroke="#a9cfd6" stroke-width="1.6" stroke-linecap="round"/>`;
+    if (i) folds += `<path d="M0 ${top}h400" stroke="#1d130c" stroke-opacity=".4" stroke-width="1.4"/><path d="M0 ${top + 1.6}h400" stroke="#fff" stroke-opacity=".45" stroke-width="1"/>`;
+    const taken = [];
+    if (z.name) {
+      const w = [...z.name].length * 21 + 26;
+      const spot = [14, 386 - w, 200 - w / 2, 212, 188 - w].filter((x) => x >= 10 && x + w <= 390);
+      const x = spot.find((v) => !hit(v, o + 6, v + w, o + 40)) ?? 200 - w / 2;
+      taken.push([x, o + 2, x + w, o + 42]);
+      art += `<g><rect x="${x + 2}" y="${o + 9}" width="${w}" height="32" fill="#1d130c" opacity=".25"/><rect x="${x}" y="${o + 6}" width="${w}" height="32" fill="#fbf3df"/><rect x="${x + 3}" y="${o + 9}" width="${w - 6}" height="26" fill="none" stroke="#a8281f" stroke-width="1"/><text x="${x + w / 2}" y="${o + 29}" text-anchor="middle" font-size="19" font-weight="900" fill="#2a1c12" letter-spacing="1">${esc(z.name)}</text></g>`;
     }
-  }
-  const d = spaces.flatMap((s) => s.next.map((n) => roadPath(s, spaces[n]))).join('');
-  const names = zones.map((z) => (z.name ? `<g transform="translate(200 ${z.y0 + 98})"><rect x="-84" y="-17" width="168" height="30" rx="15" fill="#fff"/><text y="4.5" text-anchor="middle" font-size="15" font-weight="900" fill="#2b2440">${esc(z.name)}</text></g>` : '')).join('');
-  return `<svg viewBox="0 -${TOP} 400 ${height + TOP}" class="land" font-family="Jost,'Zen Kaku Gothic New','Hiragino Sans',sans-serif">${ground}${deco}
-    <path d="${d}" fill="none" stroke="#1b1533" stroke-opacity=".2" stroke-width="42" stroke-linejoin="round" transform="translate(0 4)"/>
-    <path d="${d}" fill="none" stroke="#5a5f78" stroke-width="40" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="9 8"/>${views}${names}${spaces.map(tileSvg).join('')}</svg>`;
+    for (const [x, y, r, draw] of MODELS[z.scene]) {
+      const bx = [x - r, o + y - r, x + r + 6, o + y + 8];
+      if (hit(...bx) || taken.some((t) => t[0] < bx[2] && t[2] > bx[0] && t[1] < bx[3] && t[3] > bx[1])) continue;
+      art += `<g transform="translate(0 ${o})">${draw(L)}</g>`;
+    }
+    for (let y = z.y0 + 150; y < end - 14; y += 21) for (const x0 of [22, 64, 104, 148, 200, 252, 296, 338, 376]) {
+      const n = (x0 * 31 + y * 17) % 11; const x = x0 + ((n * 7) % 17) - 8;
+      if (n > 4 || hit(x - 13, y - 26, x + 15, y + 5)) continue;
+      art += z.scene === 'night' || (z.scene === 'noon' && n % 3 === 0) ? pine(x, y, L.leaf, 0.8) : ball(x, y, L.leaf, 6 + (n % 3) * 1.4);
+    }
+  });
+  const d = edges.map(([a, b]) => roadPath(a, b)).join('');
+  // 縦につながる部分にだけ、進む向きの矢印を刷る
+  const arrows = segs.filter(([p, q]) => p[0] === q[0] && q[1] - p[1] >= 50).map(([p, q]) => {
+    const ends = spaces.some((s) => s.x === q[0] && s.y === q[1]); const from = p[1] + 36; const to = ends ? q[1] - 36 : q[1];
+    const m = (from + to) / 2;
+    return to - from < 14 ? '' : `<path d="M${p[0] - 8} ${m - 5}l8 9 8-9" fill="none" stroke="#a8281f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+  const frame = spaces.map((s) => { const w = wideTile(s) + 6; return `M${s.x - w / 2} ${s.y - TH / 2 - 3}h${w}v${TH + 6}h${-w}z`; }).join('');
+  return `<svg viewBox="0 -${TOP} 400 ${height + TOP}" class="land" font-family="Jost,'Zen Kaku Gothic New','Hiragino Sans',sans-serif">${ground}${folds}
+    <g fill="#1d130c" stroke="#1d130c" opacity=".26" transform="translate(3 5)"><path d="${d}" fill="none" stroke-width="42" stroke-linejoin="round"/><path d="${frame}" stroke="none"/></g>
+    <path d="${d}" fill="none" stroke="#2a1c12" stroke-width="43" stroke-linejoin="round"/><path d="${frame}" fill="none" stroke="#2a1c12" stroke-width="3"/><path d="${frame}" fill="#fbf3df"/><path d="${d}" fill="none" stroke="#fbf3df" stroke-width="40" stroke-linejoin="round"/>${arrows}${spaces.map(tileSvg).join('')}${art}</svg>`;
 }
 
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const TOP = 76; // 最初の風景を置くため、座標0より上に広げる高さ
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // スクロールできる盤面。players を渡すとコマを置く。
@@ -120,7 +149,7 @@ export class BoardView {
   constructor(el, map, onTile) {
     this.board = buildBoard(map);
     this.el = el;
-    el.innerHTML = `<div class="sheet">${boardSvg(this.board)}<div class="pieces"></div></div>`;
+    el.innerHTML = `<div class="sheet">${boardSvg(this.board)}<div class="grain"></div><div class="pieces"></div></div>`;
     this.sheet = el.firstElementChild;
     this.layer = el.querySelector('.pieces');
     this.pieces = [];
@@ -134,7 +163,7 @@ export class BoardView {
   }
 
   setPlayers(players, me) {
-    this.layer.innerHTML = players.map((p) => `<div class="piece${p.me ? ' me' : ''}" style="--c:${COLORS[p.color]}"><i>${iconHtml(p.icon, p.name)}</i><em>${esc(p.name)}</em></div>`).join('');
+    this.layer.innerHTML = players.map((p) => `<div class="piece${p.me ? ' me' : ''}" style="--c:${COLORS[p.color]}"><u></u><i>${iconHtml(p.icon, p.name)}</i><em>${esc(p.name)}</em></div>`).join('');
     this.pieces = [...this.layer.children];
     this.me = me;
   }
@@ -158,7 +187,7 @@ export class BoardView {
       const gap = cols > 2 ? 22 : 34;
       const dx = ((k % 4) - (inRow - 1) / 2) * gap;
       el.style.left = `${((s.x + dx) / MAP_W) * 100}%`;
-      el.style.top = `${((s.y + TOP + 2 + row * 20 - (n > 4 ? 10 : 0)) / h) * 100}%`;
+      el.style.top = `${((s.y + TOP + 14 + row * 20 - (n > 4 ? 10 : 0)) / h) * 100}%`;
       el.style.zIndex = Math.round(s.y) + row * 10 + (i === this.active ? 40 : 0);
       el.classList.toggle('small', n > 2);
       el.classList.toggle('left', s.x < 100); el.classList.toggle('right', s.x > 300);
@@ -169,7 +198,7 @@ export class BoardView {
 
   focus(id, now = false) {
     const s = this.board.spaces[id];
-    const y = ((s.y + TOP) / MAP_W) * this.sheet.clientWidth - this.el.clientHeight * 0.48;
+    const y = ((s.y + TOP) / MAP_W) * this.sheet.clientWidth + this.sheet.offsetTop - this.el.clientHeight * 0.48;
     const max = this.el.scrollHeight - this.el.clientHeight;
     this.goalTop = Math.max(0, Math.min(max, y));
     if (now || calm || document.hidden) { this.el.scrollTop = this.goalTop; this.goalTop = null; return; }

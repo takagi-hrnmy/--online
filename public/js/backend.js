@@ -62,6 +62,10 @@ export class LocalBackend {
   constructor() {
     this.data = { user: null, maps: [], stamps: FIRST_STAMPS.map((s) => ({ ...s, active: true })) };
     try { this.data = { ...this.data, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* 保存なしで続ける */ }
+    // 以前の絵柄で保存されたものを、いまの絵柄に直す
+    const { user } = this.data;
+    if (user?.icon?.kind === 'face') user.icon = cleanFace(user.icon);
+    this.data.stamps = this.data.stamps.map((s) => ({ ...s, ...FIRST_STAMPS.find((f) => f.id === s.id), ...(s.icon.kind === 'face' && !s.id.startsWith('first-') && { icon: cleanFace(s.icon) }) }));
   }
   keep() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 容量不足など */ } }
   async me() { return this.data.user; }

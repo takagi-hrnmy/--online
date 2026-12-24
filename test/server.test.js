@@ -25,7 +25,7 @@ const post = (srv, path, body, cookie = '', extra = {}) => fetch(`http://localho
 let serial = 0;
 async function signUp(srv, name) {
   serial += 1;
-  const r = await post(srv, 'register', { login: `user_${serial}`, password: 'himitsu-123', name, icon: { face: 'fox' } });
+  const r = await post(srv, 'register', { login: `user_${serial}`, password: 'himitsu-123', name, icon: { face: 'ship' } });
   assert.equal(r.status, 200);
   const c = new Client(srv.port, r.headers.get('set-cookie').split(';')[0]);
   c.cookie = r.headers.get('set-cookie').split(';')[0];
@@ -119,7 +119,7 @@ test('こわれた通信や、公開フォルダの外へのアクセスで落�
 test('登録・ログイン・プロフィール・マップ保存', async () => {
   const srv = await startServer();
   try {
-    const reg = (o) => post(srv, 'register', { login: 'Hanako', password: 'sakura-2026', name: '花子', icon: { face: 'cat', back: '#ffd21f' }, ...o });
+    const reg = (o) => post(srv, 'register', { login: 'Hanako', password: 'sakura-2026', name: '花子', icon: { face: 'cat', back: '#a8281f' }, ...o });
     assert.equal((await reg({ login: 'あ' })).status, 400);
     assert.equal((await reg({ password: 'short' })).status, 400);
     assert.equal((await reg({ name: ' ' })).status, 400);
@@ -169,7 +169,7 @@ test('チャットとスタンプが全員に届き、管理者が足したス�
     assert.equal(got.line.text, text);
     assert.equal((await post(srv, 'admin/stamps', { label: 'ずるい' }, b.cookie)).status, 403);
     const pushed = b.wait((m) => m.type === 'stamps' && m.list.some((s) => s.label === 'ナイス！'));
-    assert.equal((await post(srv, 'admin/stamps', { label: 'ナイス！', icon: { face: 'dog' } }, a.cookie)).status, 200);
+    assert.equal((await post(srv, 'admin/stamps', { label: 'ナイス！', icon: { face: 'key' } }, a.cookie)).status, 200);
     const stamp = (await pushed).list.at(-1);
     const seen = a.wait((m) => m.type === 'chat' && m.line.stamp);
     b.send({ type: 'stamp', id: stamp.id });

@@ -2,6 +2,8 @@
 import { BACKS, FACES } from '../shared/faces.js';
 import { esc, iconHtml } from './icons.js';
 
+const NAMES = { hat: '帽子', car: '車', ship: '船', crown: '王冠', key: '鍵', cup: 'カップ', guitar: 'ギター', plane: '飛行機', camera: 'カメラ', knight: '騎士', cat: '猫', tree: '木' };
+
 export const $ = (s, el = document) => el.querySelector(s);
 
 export function toast(text) {
@@ -52,13 +54,13 @@ export async function squarePhoto(file, size, max) {
 
 // アイコン選び。value() で {kind:'face',...} か {kind:'photo', data?} を返す。
 export function iconPicker(el, first, { size = 160, max = 58 * 1024 } = {}) {
-  let icon = first ?? { kind: 'face', face: FACES[Math.floor(Math.random() * FACES.length)], back: BACKS[Math.floor(Math.random() * 6)] };
-  let face = icon.kind === 'face' ? icon : { kind: 'face', face: 'cat', back: BACKS[0] };
+  let icon = first ?? { kind: 'face', face: FACES[Math.floor(Math.random() * FACES.length)], back: BACKS[Math.floor(Math.random() * BACKS.length)] };
+  let face = icon.kind === 'face' ? icon : { kind: 'face', face: FACES[0], back: BACKS[0] };
   const draw = () => {
     const f = icon.kind === 'face';
     el.innerHTML = `<div class="pick"><div class="picked">${iconHtml(icon, '選んだアイコン')}</div>
       <label class="btn ghost small">写真を使う<input type="file" accept="image/*" hidden></label></div>
-      <div class="faces" role="group" aria-label="キャラクター">${FACES.map((x) => `<button type="button" data-face="${x}" aria-pressed="${f && x === icon.face}" aria-label="${x}">${iconHtml({ kind: 'face', face: x, back: face.back })}</button>`).join('')}</div>
+      <div class="faces" role="group" aria-label="絵柄">${FACES.map((x) => `<button type="button" data-face="${x}" aria-pressed="${f && x === icon.face}" aria-label="${NAMES[x]}">${iconHtml({ kind: 'face', face: x, back: face.back })}</button>`).join('')}</div>
       <div class="backs" role="group" aria-label="背景の色">${BACKS.map((x, i) => `<button type="button" data-back="${x}" style="background:${x}" aria-pressed="${f && x === icon.back}" aria-label="背景${i + 1}"></button>`).join('')}</div>`;
     $('input', el).onchange = async (e) => {
       const file = e.target.files[0];

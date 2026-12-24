@@ -2,7 +2,7 @@
 import { eventMs, findJob, WHEEL } from '../shared/engine.js';
 import { HOMES, HOUSES, ITEMS } from '../shared/catalog.js';
 import { BoardView, signed, tileColor, tileMark } from './boardview.js';
-import { COLORS, esc, iconHtml, wheelHtml } from './icons.js';
+import { COLORS, esc, iconHtml, notesHtml, wheelHtml } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { isMuted, sfx, toggleMute } from './sfx.js';
 
@@ -101,28 +101,29 @@ export class GameView {
       const s = this.board.board.spaces[e.space];
       this.cash(e.cash);
       (e.delta > 0 ? sfx.gain : e.delta < 0 ? sfx.loss : sfx.card)();
-      await this.pop(`<div class="event" style="--t:${tileColor(s)}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span></header><h3>${esc(e.title)}</h3>${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.delta ? `<strong class="${e.delta > 0 ? 'up' : 'down'}">${signed(e.delta)}万円</strong>` : ''}${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}</div>`, ms);
+      await this.pop(`<div class="event" style="--t:${tileColor(s)}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span><em>${esc(e.choice ? '決定' : tileMark(s))}</em></header><h3>${esc(e.title)}</h3>${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.delta ? notesHtml(e.delta) : ''}${e.delta ? `<strong class="${e.delta > 0 ? 'up' : 'down'}">${signed(e.delta)}万円</strong>` : ''}${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}</div>`, ms);
     } else if (e.t === 'pay' || e.t === 'item') {
       this.cash(e.cash); (e.t === 'pay' ? sfx.gain : sfx.card)();
-      await this.pop(`<div class="event slim" style="--t:${e.t === 'pay' ? '#2fa84f' : '#8a4fd3'}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span></header>${e.t === 'pay' ? `<p>${esc(e.text)}</p><strong class="up">+${e.n}万円</strong>` : `<h3>${esc(ITEMS[e.item].name)}</h3><p>${esc(e.text)}</p>`}</div>`, ms);
+      await this.pop(`<div class="event slim" style="--t:${e.t === 'pay' ? '#2f7f4f' : '#6b4796'}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span></header>${e.t === 'pay' ? `<p>${esc(e.text)}</p>${notesHtml(e.n)}<strong class="up">+${e.n}万円</strong>` : `<h3>${esc(ITEMS[e.item].name)}</h3><p>${esc(e.text)}</p>`}</div>`, ms);
     } else if (e.t === 'duel') {
       const q = this.g.players[e.q]; const win = e.a > e.b;
       const side = (i, who, n, w) => `<div class="${w ? 'won' : ''}">${iconHtml(this.members[i].icon)}<b>${n}</b><span>${esc(who.name)}</span></div>`;
       setTimeout(() => { if (!this.dead) this.cash(e.cash); }, 1200);
       sfx.fanfare();
-      await this.pop(`<div class="event" style="--t:#e4572e"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="note">${esc((win ? p : q).name)}さんの勝ち！ ${e.n}万円もらう</p></div>`, ms);
+      await this.pop(`<div class="event" style="--t:#c2571f"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="note">${esc((win ? p : q).name)}さんの勝ち！ ${e.n}万円もらう</p></div>`, ms);
     } else if (e.t === 'turn' && e.skipped) { toast(`${p.name}さんは1回休み`); await wait(ms); } else await wait(ms);
     if (e.cash) this.cash(e.cash);
   }
 
   async spin(n, why, ms) {
-    const box = $('.spinbox', this.root); const disc = $('.disc', box);
+    const box = $('.spinbox', this.root); const disc = [...box.querySelectorAll('.disc')];
     $('.why', box).textContent = why;
     box.hidden = false; box.classList.remove('hit');
-    disc.style.transition = 'none'; disc.style.transform = `rotate(${this.angle}deg)`; void disc.getBoundingClientRect();
+    const turn = (t) => disc.forEach((d) => { d.style.transition = t; d.style.transform = `rotate(${this.angle}deg)`; });
+    turn('none'); void box.getBoundingClientRect();
     const to = -(n - 1) * 36;
     this.angle = to + Math.ceil((this.angle + 1440 - to) / 360) * 360;
-    disc.style.transition = ''; disc.style.transform = `rotate(${this.angle}deg)`;
+    turn('');
     sfx.spin();
     await wait(ms - 550);
     $('.why', box).textContent = `${n}！`; box.classList.add('hit'); sfx.card();
@@ -166,7 +167,7 @@ export class GameView {
     else if (myTurn) main = '<button class="btn big yellow" data-do="choose">えらぶ</button>';
     else main = `<p class="turnof" style="--c:${COLORS[p.color]}">${iconHtml(this.members[this.g.players.indexOf(p)].icon)}<span>${esc(p.name)}さんの番${!busy && this.g.phase === 'choice' ? '<small>えらんでいます</small>' : ''}</span></p>`;
     el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml()}</button><div class="act">${main}<div class="cards">${cards || '<span class="hint">カードはまだありません</span>'}</div><div class="time" hidden><i></i></div></div>`;
-    $('.mini .disc', el).style.transform = `rotate(${this.angle}deg)`;
+    for (const d of el.querySelectorAll('.disc')) d.style.transform = `rotate(${this.angle}deg)`;
   }
 
   tick() {

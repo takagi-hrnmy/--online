@@ -33,6 +33,7 @@ export class Store {
     if (!this.one('SELECT 1 AS y FROM stamps')) {
       FIRST_STAMPS.forEach((s, i) => this.run('INSERT INTO stamps (id, label, icon, created) VALUES (?, ?, ?, ?)', s.id, s.label, JSON.stringify(s.icon), i));
     }
+    for (const s of FIRST_STAMPS) this.run('UPDATE stamps SET label = ?, icon = ? WHERE id = ?', s.label, JSON.stringify(s.icon), s.id);
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   }
 
@@ -78,7 +79,7 @@ export class Store {
   user(id) {
     const u = this.one('SELECT id, login, name, icon, photo_rev, photo IS NOT NULL AS has FROM users WHERE id = ?', id);
     if (!u) return null;
-    const icon = u.has ? { kind: 'photo', url: `/icon/${u.id}?v=${u.photo_rev}` } : JSON.parse(u.icon);
+    const icon = u.has ? { kind: 'photo', url: `/icon/${u.id}?v=${u.photo_rev}` } : cleanFace(JSON.parse(u.icon));
     return { id: u.id, login: u.login, name: u.name, icon };
   }
 
@@ -98,7 +99,7 @@ export class Store {
   // 停止したスタンプも、チャットの履歴に残っているため画像は消さない
   stamps(all = false) {
     return this.db.prepare(`SELECT id, label, icon, active FROM stamps ${all ? '' : 'WHERE active = 1'} ORDER BY created`).all().map((s) => ({
-      id: s.id, label: s.label, icon: s.icon ? JSON.parse(s.icon) : { kind: 'photo', url: `/stamp/${s.id}` }, ...(all && { active: !!s.active }),
+      id: s.id, label: s.label, icon: s.icon ? cleanFace(JSON.parse(s.icon)) : { kind: 'photo', url: `/stamp/${s.id}` }, ...(all && { active: !!s.active }),
     }));
   }
   addStamp(label, { icon, image }) {

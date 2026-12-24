@@ -9,7 +9,8 @@ import { BoardView, tileMark } from './boardview.js';
 import { Chat } from './chat.js';
 import { openEditor } from './editor.js';
 import { GameView } from './game.js';
-import { COLORS, esc, iconHtml, stampHtml, wheelHtml } from './icons.js';
+import { BACKS } from '../shared/faces.js';
+import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
 import { $, confirmBox, iconPicker, sheet, toast } from './ui.js';
 
 const app = $('#app');
@@ -35,8 +36,8 @@ function show(name, html) {
   screen = name; app.onclick = null; app.onchange = null; app.innerHTML = html;
   scrollTo(0, 0);
 }
-const HERO = `<div class="hero"><div class="sun"></div><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><div class="herowheel">${wheelHtml()}</div>
-  <div class="cast">${[['cat', 0], ['frog', 5], ['girl', 2], ['panda', 1], ['robot', 4]].map(([f, i]) => `<i style="--c:${COLORS[i]}">${iconHtml({ kind: 'face', face: f, back: ['#ffd21f', '#ff8fb3', '#7fd3f7', '#ffab5e', '#c7a6f5', '#ffffff'][i] })}</i>`).join('')}</div></div>`;
+const HERO = `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml()}</div><div class="heronotes">${notesHtml(660)}</div>
+  <div class="cast">${['hat', 'car', 'ship'].map((f, i) => `<div class="piece" style="--c:${COLORS[i]}"><u></u><i>${iconHtml({ kind: 'face', face: f, back: BACKS[i] })}</i></div>`).join('')}</div></div>`;
 
 // ---- 登録とログイン ----
 function auth(mode = 'register') {
@@ -140,7 +141,7 @@ function profile() {
 }
 
 function rules() {
-  sheet({ title: '遊び方', body: `<ul class="rules"><li>順番にルーレットをまわし、出た目だけアイコンが進みます。</li><li>止まったマスで、お金・家族・思い出などが増えたり減ったりします。</li><li>赤い大きなマスでは必ず止まり、進路や仕事、住まいを選びます。</li><li>給料日は、通りすぎるだけでも給料がもらえます。</li><li>「先着」のマスは最初に着いた人のもの。あとから来た人は持ち主に半額を払います。</li><li>「トンネル」は次のトンネルへの近道。最後のトンネルに止まると逆もどりします。</li><li>カードは、自分の番でルーレットをまわす前に使えます。</li><li>全員がゴールしたら、お金に家や思い出を足して順位を決めます。早くゴールした人にはボーナスがあります。</li></ul>` });
+  sheet({ title: '遊び方', body: `<ul class="rules"><li>順番にルーレットをまわし、出た目だけアイコンが進みます。</li><li>止まったマスで、お金・家族・思い出などが増えたり減ったりします。</li><li>赤い縁どりのマスでは必ず止まり、進路や仕事、住まいを選びます。</li><li>給料日は、通りすぎるだけでも給料がもらえます。</li><li>「先着」のマスは最初に着いた人のもの。あとから来た人は持ち主に半額を払います。</li><li>「トンネル」は次のトンネルへの近道。最後のトンネルに止まると逆もどりします。</li><li>カードは、自分の番でルーレットをまわす前に使えます。</li><li>全員がゴールしたら、お金に家や思い出を足して順位を決めます。早くゴールした人にはボーナスがあります。</li></ul>` });
 }
 
 // ---- ロビー ----
