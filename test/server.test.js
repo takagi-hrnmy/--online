@@ -265,7 +265,7 @@ test('追加したスタンプは、サーバーのデータが消えても保�
 
     hub.down = true;
     r = await send('admin/stamps', { label: '停止中', icon: { face: 'key' } });
-    assert.equal(r.status, 200); assert.equal(r.keep, 'failed');
+    assert.equal(r.status, 200); assert.equal(r.keep, 'failed'); assert.equal(r.why, 'http-500');
     hub.down = false;
     await srv.vault.save();
     assert.match(hub.files.get('stamps.json').toString(), /停止中/);
@@ -277,7 +277,8 @@ test('追加したスタンプは、サーバーのデータが消えても保�
     const { writes } = hub;
     ({ srv, send } = await boot('chigau'));
     r = await send('admin/stamps', { label: 'だめ', icon: { face: 'key' } });
-    assert.equal(r.status, 503); assert.equal(hub.writes, writes);
+    assert.equal(r.status, 503); assert.equal(srv.vault.why, 'repo');
+    assert.equal(await (await fetch(`http://localhost:${srv.port}/healthz`)).text(), 'ok stamps=loading:repo'); assert.equal(hub.writes, writes);
     srv.close();
   } finally { hub.close(); }
 });

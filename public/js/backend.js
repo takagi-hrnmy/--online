@@ -53,7 +53,7 @@ export class OnlineBackend {
   adminLogin(v) { return call('admin/login', v).then((r) => r.user); }
   adminLogout() { return call('admin/logout', {}).then((r) => r.user); }
   // keep: 外の保存先に残せたか(off / loading / saving / saved / failed)
-  stampList(r) { this.keep = r.keep; return r.stamps; }
+  stampList(r) { this.keep = r.keep; this.why = r.why; return r.stamps; }
   adminStamps() { return call('admin/stamps').then((r) => this.stampList(r)); }
   addStamp(v) { return call('admin/stamps', v).then((r) => this.stampList(r)); }
   setStamp(id, active) { return call('admin/stamps/active', { id, active }).then((r) => this.stampList(r)); }

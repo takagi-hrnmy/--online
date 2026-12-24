@@ -61,7 +61,7 @@ function decodePhoto(url, max = PHOTO_MAX) {
   return { body, type: `image/${m[1]}` };
 }
 
-export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, vault = null, admins = [], adminPassword = '', notice = '' } = {}) {
+export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, vault = null, keepOff = '', admins = [], adminPassword = '', notice = '' } = {}) {
   const salt = randomBytes(16);
   const secret = adminPassword && admins.length ? hash(adminPassword, salt) : null; // 管理者のパスワードは、起動ごとに変わる塩でまぜて比べる
   const perIp = new Limiter(60, 15 * 60e3);
@@ -127,7 +127,7 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onS
   };
 
   // keep は外の保存先の状態。保存先を使わないサーバーでは off
-  const stampList = () => ({ body: { stamps: store.stamps(true), keep: vault?.state ?? 'off' } });
+  const stampList = () => ({ body: { stamps: store.stamps(true), keep: vault?.state ?? 'off', why: vault ? vault.why : keepOff } });
   const mayEdit = () => { if (vault && !vault.ready) throw new Bad(503, 'スタンプの保存先を読み込めていません。少し待ってからもう一度お試しください'); };
   const changed = async () => { onStamps(); await vault?.save(); return stampList(); };
 

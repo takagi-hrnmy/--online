@@ -3,6 +3,7 @@
 const INDEX = 'stamps.json';
 const TYPES = new Set(['image/jpeg', 'image/png']);
 const LIMIT_MS = 10000;
+const problem = (code, text) => Object.assign(new Error(text), { code });
 
 // GitHubのリポジトリを保存先にする。鍵はそのリポジトリの Contents: Read and write だけでよい。
 export function githubFiles({ repo, token, api = 'https://api.github.com' }) {
@@ -20,7 +21,7 @@ export function githubFiles({ repo, token, api = 'https://api.github.com' }) {
     if (r.ok) return r;
     await r.body?.cancel();
     if (r.status === 404) return null;
-    throw new Error(`GitHub ${method} ${path || '/'}: ${r.status}`);
+    throw problem({ 401: 'token', 403: 'denied' }[r.status] ?? `http-${r.status}`, `GitHub ${method} ${path || '/'}: ${r.status}`);
   };
   // ファイルの版。フォルダの一覧から読むので、大きな画像でも中身は落とさない
   const shaOf = async (path) => {
@@ -30,11 +31,11 @@ export function githubFiles({ repo, token, api = 'https://api.github.com' }) {
   };
   return {
     // 鍵の間違いも404になる。空の保存先と取り違えないように、先にリポジトリが見えるかを確かめる
-    async check() { if (!await call('')) throw new Error('STAMP_REPO が見つからないか、STAMP_TOKEN で開けません'); },
+    async check() { if (!await call('')) throw problem('repo', 'STAMP_REPO が見つからないか、STAMP_TOKEN で開けません'); },
     async read(path) { const r = await call(`/contents/${path}`, { raw: true }); return r && Buffer.from(await r.arrayBuffer()); },
     async write(path, data) {
       const sha = await shaOf(path);
-      if (!await call(`/contents/${path}`, { method: 'PUT', body: { message: `${path} を保存`, content: data.toString('base64'), ...(sha && { sha }) } })) throw new Error('STAMP_TOKEN に書き込みの許可がありません');
+      if (!await call(`/contents/${path}`, { method: 'PUT', body: { message: `${path} を保存`, content: data.toString('base64'), ...(sha && { sha }) } })) throw problem('denied', 'STAMP_TOKEN に書き込みの許可がありません');
     },
     async remove(path) {
       const sha = await shaOf(path);
@@ -44,9 +45,10 @@ export function githubFiles({ repo, token, api = 'https://api.github.com' }) {
 }
 
 export class Vault {
+  // why: うまくいかない理由(token 鍵が無効 / repo 保存先が見えない / denied 許可がない / http-〈番号〉 / network)
   // state: loading(まだ読み戻せていない) / saved / saving / failed(あとで自動でやり直す)
   constructor(store, files, { onLoad = () => {}, retryMs = [2000, 10000, 60000] } = {}) {
-    Object.assign(this, { store, files, onLoad, retryMs, state: 'loading', images: new Set(), dirty: false, tries: 0, closed: false });
+    Object.assign(this, { store, files, onLoad, retryMs, state: 'loading', why: '', images: new Set(), dirty: false, tries: 0, closed: false });
   }
 
   get ready() { return this.state !== 'loading'; }
@@ -68,7 +70,7 @@ export class Vault {
         this.images = new Set(kept.filter((s) => s.image).map((s) => s.id));
       }
       if (this.closed) return;
-      this.state = 'saved'; this.tries = 0;
+      this.state = 'saved'; this.why = ''; this.tries = 0;
       this.onLoad();
       if (!index) await this.save();
     } catch (e) {
@@ -96,7 +98,7 @@ export class Vault {
         await this.files.write(INDEX, Buffer.from(JSON.stringify({ stamps: list.map(({ image, ...s }) => s) }, null, 1)));
         for (const id of this.images) if (!now.has(id)) { await this.files.remove(`images/${id}`); this.images.delete(id); }
       }
-      this.state = 'saved'; this.tries = 0;
+      this.state = 'saved'; this.why = ''; this.tries = 0;
     } catch (e) {
       this.dirty = true;
       this.state = 'failed';
@@ -106,6 +108,7 @@ export class Vault {
 
   again(job, e) {
     if (this.closed) return;
+    this.why = e.code && typeof e.code === 'string' && /^[a-z]+(-\d+)?$/.test(e.code) ? e.code : 'network';
     console.error(`スタンプの保存先: ${e.message}`);
     this.timer = setTimeout(job, this.retryMs[Math.min(this.tries, this.retryMs.length - 1)]);
     this.timer.unref();
