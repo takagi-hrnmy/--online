@@ -77,8 +77,8 @@ test('切断しても再接続で同じ席に戻り、古い操作は無視さ�
     const a2 = new Client(srv.port, a.cookie);
     const back = await a2.wait((m) => m.type === 'state');
     assert.equal(back.you, w.id);
-    const s1 = await a2.ask({ type: 'act', seq: 0, action: { type: 'spin' } }, (m) => m.type === 'state' && m.game.seq === 1);
-    a2.send({ type: 'act', seq: 0, action: { type: 'spin' } });
+    const s1 = await a2.ask({ type: 'act', seq: 0, action: { type: 'choose', id: 'no' } }, (m) => m.type === 'state' && m.game.seq === 1);
+    a2.send({ type: 'act', seq: 0, action: { type: 'choose', id: 'no' } });
     await new Promise((ok) => { setTimeout(ok, 100); });
     assert.equal(a2.log.filter((m) => m.type === 'state').at(-1).game.seq, s1.game.seq);
   } finally { srv.close(); }

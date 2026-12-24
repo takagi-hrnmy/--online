@@ -1,5 +1,5 @@
 // マップ編集。変更するたびに自動で保存し、右側(スマホでは「見る」)に盤面を表示する。
-import { cleanMap, LIMITS, POOLS, SCENES, TYPES } from '../shared/map.js';
+import { cleanMap, LIMITS, POOLS, RISKS, SCENES, TYPES } from '../shared/map.js';
 import { BoardView, tileColor, tileMark } from './boardview.js';
 import { esc } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
@@ -53,12 +53,12 @@ export function openEditor(root, map, { save, exit }) {
     <button class="btn ghost small add" data-e="add" data-path="${path}">マスを追加</button>`;
 
   const route = (s, i, side, label) => `<fieldset><legend>${label}</legend><label>道の名前<input id="f-${i}-${side}-name" data-f="sections.${i}.${side}.name" maxlength="${LIMITS.name}" value="${esc(s[side].name)}"></label>
-      <label>費用（万円）<input id="f-${i}-${side}-fee" type="number" inputmode="numeric" min="0" max="9999" data-f="sections.${i}.${side}.fee" value="${s[side].fee}"></label>
+      <label>費用（$）<input id="f-${i}-${side}-fee" type="number" inputmode="numeric" min="0" max="500000" step="1000" data-f="sections.${i}.${side}.fee" value="${s[side].fee}"></label>
       <label>ひとこと<input id="f-${i}-${side}-desc" data-f="sections.${i}.${side}.desc" maxlength="${LIMITS.text}" value="${esc(s[side].desc)}"></label>${rows(s[side].spaces, `${i}-${side}`)}</fieldset>`;
 
   function draw() {
     main.innerHTML = `<section class="basic"><label>マップの名前<input id="f-title" data-f="title" maxlength="${LIMITS.mapTitle}" value="${esc(m.title)}"></label>
-        <label>はじめの所持金（万円）<input id="f-cash" type="number" inputmode="numeric" min="0" max="9999" data-f="startCash" value="${m.startCash}"></label><p class="count"></p></section>
+        <label>はじめの所持金（$）<input id="f-cash" type="number" inputmode="numeric" min="0" max="500000" step="1000" data-f="startCash" value="${m.startCash}"></label><label class="check"><input type="checkbox" id="f-bump" data-f="bump"${m.bump ? ' checked' : ''}>追突ルールを使う（同じマスに先にいる人へ$3,000払う）</label><p class="count"></p></section>
       ${m.sections.map((s, i) => `<section class="sec ${s.scene}"><header><h2>${s.kind === 'fork' ? 'わかれ道' : '道'}</h2>
           <button class="mv" data-e="secup" data-i="${i}" aria-label="この区間を上へ"${i ? '' : ' disabled'}>↑</button><button class="mv" data-e="secdown" data-i="${i}" aria-label="この区間を下へ"${i < m.sections.length - 1 ? '' : ' disabled'}>↓</button><button class="mv wide" data-e="secdel" data-i="${i}">削除</button></header>
         <div class="two"><label>${s.kind === 'fork' ? '分岐点の名前' : '区間の名前'}<input id="f-${i}-name" data-f="sections.${i}.${s.kind === 'fork' ? 'title' : 'name'}" maxlength="${LIMITS.title}" value="${esc(s.kind === 'fork' ? s.title : s.name)}"></label>
@@ -82,14 +82,16 @@ export function openEditor(root, map, { save, exit }) {
         const read = () => {
           s.title = $('#sp-title', f).value; s.text = $('#sp-text', f).value;
           if (TYPES[s.type].amount) s.amount = Number($('#sp-amount', f).value);
-          if (s.type === 'job') s.pool = $('#sp-pool', f).value;
+          if (s.type === 'money') s.risk = $('#sp-risk', f).value;
+          if (s.type === 'job') { s.pool = $('#sp-pool', f).value; s.must = $('#sp-must', f).checked; }
         };
         const paint = () => {
           const t = TYPES[s.type];
           f.innerHTML = `<div class="types" role="group" aria-label="マスの種類">${Object.entries(TYPES).map(([id, x]) => `<button type="button" data-type="${id}" aria-pressed="${id === s.type}" style="--t:${tileColor({ type: id, amount: 1 })}">${esc(x.name)}</button>`).join('')}</div>
             <p class="have">${esc(t.help)}</p>
-            ${t.amount ? `<label>${s.type === 'go' ? '進む数（マイナスで戻る）' : '金額（万円、マイナスで支払い）'}<span class="amount"><button type="button" class="btn ghost" data-sign aria-label="プラスとマイナスを切り替える">±</button><input id="sp-amount" type="number" inputmode="numeric" min="${t.amount[0]}" max="${t.amount[1]}" value="${s.amount}"></span></label>` : ''}
-            ${s.type === 'job' ? `<label>仕事の種類<select id="sp-pool">${opts(POOLS, s.pool)}</select></label>` : ''}
+            ${t.amount ? `<label>${s.type === 'go' ? '進む数（マイナスで戻る）' : '金額（$、マイナスで支払い）'}<span class="amount"><button type="button" class="btn ghost" data-sign aria-label="プラスとマイナスを切り替える">±</button><input id="sp-amount" type="number" inputmode="numeric" min="${t.amount[0]}" max="${t.amount[1]}" step="${s.type === 'go' ? 1 : 1000}" value="${s.amount}"></span></label>` : ''}
+            ${s.type === 'money' ? `<label>支払いのとき、免除できる保険<select id="sp-risk">${opts(RISKS, s.risk ?? 'none')}</select></label>` : ''}
+            ${s.type === 'job' ? `<label>もらえる職業カード<select id="sp-pool">${opts(POOLS, s.pool)}</select></label><label class="check"><input type="checkbox" id="sp-must"${s.must ? ' checked' : ''}>通りすぎずに必ず止まる</label>` : ''}
             <label>マスの名前（${LIMITS.title}文字まで）<input id="sp-title" maxlength="${LIMITS.title}" value="${esc(s.title)}" placeholder="${esc(t.name)}"></label>
             <label>止まったときの文章<textarea id="sp-text" rows="2" maxlength="${LIMITS.text}">${esc(s.text)}</textarea></label>
             <div class="row">${isNew ? '' : '<button type="button" class="btn ghost" data-close="del">削除</button><button type="button" class="btn ghost" data-ok="copy">複製</button>'}<button type="button" class="btn red" data-ok="ok">${isNew ? '追加する' : '決定'}</button></div>`;
@@ -109,7 +111,7 @@ export function openEditor(root, map, { save, exit }) {
           if (ok) {
             read();
             const range = TYPES[s.type].amount;
-            if (range && !(s.amount >= range[0] && s.amount <= range[1])) { toast(`数は${range[0]}〜${range[1]}で入れてください`); return; }
+            if (range && !(s.amount >= range[0] && s.amount <= range[1])) { toast(`数は${range[0].toLocaleString()}〜${range[1].toLocaleString()}で入れてください`); return; }
             if (s.type === 'go' && !s.amount) { toast('0マスは進めません'); return; }
             s.title = s.title.trim() || TYPES[s.type].name;
             done(ok.dataset.ok);
@@ -164,7 +166,7 @@ export function openEditor(root, map, { save, exit }) {
     const parts = key.split('.'); const last = parts.pop();
     change(() => {
       const o = parts.reduce((x, p) => x[p], m);
-      o[last] = e.target.type === 'number' ? Math.max(0, Math.min(9999, Math.round(Number(e.target.value) || 0))) : e.target.value;
+      o[last] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(0, Math.min(500000, Math.round(Number(e.target.value) || 0))) : e.target.value;
       if (e.target.type === 'number') e.target.value = o[last];
     }, last === 'scene');
   };

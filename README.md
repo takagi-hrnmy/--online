@@ -33,7 +33,7 @@ npm start
 ## 変えたいとき
 
 - タイトル: `public/shared/title.js`
-- 仕事、家、カード: `public/shared/catalog.js`
+- 職業カード、お宝、家、保険、金額のきまり: `public/shared/catalog.js`
 - はじめから入っているマップ: `public/shared/presets.js`
 - ルール: `public/shared/engine.js`
 

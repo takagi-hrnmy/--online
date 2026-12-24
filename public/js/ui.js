@@ -26,7 +26,9 @@ export function sheet({ title, body, setup, sticky = false }) {
     });
     d.addEventListener('cancel', (e) => { e.preventDefault(); if (!sticky) done(''); });
     document.body.append(d);
+    d.tabIndex = -1;
     d.showModal();
+    d.focus(); // 最初から「閉じる」が選ばれて見えないようにする
     setup?.(d, done);
   });
 }

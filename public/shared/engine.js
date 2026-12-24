@@ -1,36 +1,41 @@
 // ゲームの進行ルール。サーバーとブラウザ(CPU対戦)の両方で同じものを使う。
 // act() は state を直接書き換え、画面演出用のイベント列を返す。
-import { JOBS, HOUSES, HOMES, ITEMS } from './catalog.js';
+import { HOUSES, INSURANCE, ITEMS, JOBS, RULES, TREASURES, usd } from './catalog.js';
 
 export const MAX_PLAYERS = 8;
 export const WHEEL = 10;
-const LOAN = 100;
-const LOAN_BACK = 120;
-const MEMORY_VALUE = 40;
-const CHILD_VALUE = 20; // ×ルーレットの目
-const KITTEN_VALUE = 40;
-const ITEM_VALUE = 20;
-const ARRIVE = [250, 150, 80, 20, 0, 0, 0];
 const MAX_ITEMS = 3;
+const LOT = 20000;
+
+const jobCard = (id) => JOBS.find((j) => j.id === id);
+// いまの職業名と給料。p.job = {id, up}(upはランクアップ後の番号、なければ-1)
+export function jobOf(p) {
+  if (!p.job) return null;
+  const j = jobCard(p.job.id);
+  const now = p.job.up >= 0 ? j.ups[p.job.up] : j;
+  return { id: j.id, emblem: j.emblem, name: now.name, salary: now.salary, up: p.job.up, from: j.from, next: p.job.up < 0 && j.ups.length === 1 ? j.ups[0] : null };
+}
+export const riders = (p) => (p.married ? 1 : 0) + p.kids + p.pets;
+export const isDone = (p) => !!p.goal || p.frontier;
 
 // 各イベントを画面で見せる時間(ミリ秒)。サーバーの制限時間もこれを足して決める。
 export function eventMs(e) {
   switch (e.t) {
     case 'spin': return 2300;
     case 'move': return 300 + e.path.length * 260;
-    case 'card': return 2600;
+    case 'card': return e.show ? 3400 : 2700;
     case 'duel': return 3600;
-    case 'pay': return 1300;
+    case 'pay': return 1400;
     case 'item': return 1900;
-    case 'turn': return 500;
-    case 'final': return 0;
+    case 'bonus': return e.n === 8 || e.frontier ? 900 : 350;
+    case 'turn': return 450;
     default: return 0;
   }
 }
 export const eventsMs = (list) => list.reduce((n, e) => n + eventMs(e), 0);
 
-export function createGame(players, startCash = 200) {
-  return {
+export function createGame(players, startCash = RULES.startCash) {
+  const state = {
     seq: 0,
     turn: 0,
     round: 1,
@@ -41,10 +46,24 @@ export function createGame(players, startCash = 200) {
     owners: {}, // 一番乗りマスの持ち主 {マスid: プレイヤー番号}
     players: players.map((p) => ({
       id: p.id, name: p.name, color: p.color, cpu: !!p.cpu,
-      pos: 0, cash: startCash, loans: 0, job: null, home: null, house: null,
-      kids: 0, kittens: 0, memories: 0, items: [], skip: false, boost: false,
-      route: null, trail: [0], goal: 0,
+      pos: 0, cash: startCash, notes: 0, job: null, married: false, kids: 0, pets: 0,
+      houses: [], treasures: [], shares: 0, insurance: [], items: [],
+      skip: false, boost: false, ready: false, settled: false,
+      route: null, trail: [0], goal: 0, frontier: false,
     })),
+  };
+  askReady(state);
+  return state;
+}
+
+// 最初の番に、自動車保険に入るかを決める
+function askReady(state) {
+  if (state.players[state.turn].ready) return;
+  const c = INSURANCE.car;
+  state.phase = 'choice';
+  state.pending = {
+    kind: 'ready', space: 0, title: '出発の準備', text: `${c.name}に入る？ ${c.desc}できます。`,
+    options: [{ id: 'yes', name: `${usd(c.cost)}で入る`, desc: '証券を1枚受け取る' }, { id: 'no', name: '入らない', desc: '運転には自信がある' }],
   };
 }
 
@@ -72,11 +91,12 @@ class Turn {
   pickOne(list) { return list[Math.floor(this.rng() * list.length)]; }
   others() { return this.s.players.filter((q) => q !== this.p); }
   emit(e) { this.events.push({ ...e, cash: this.s.players.map((q) => q.cash) }); }
+  spinFor(why) { const n = this.roll(); this.emit({ t: 'spin', p: this.i, n, why }); return n; }
 
-  // 所持金の増減。足りなければ自動で借り入れる。
+  // 所持金の増減。足りなければ銀行から約束手形で借りる。
   money(q, n) {
     q.cash += n;
-    while (q.cash < 0) { q.cash += LOAN; q.loans += 1; }
+    while (q.cash < 0) { q.cash += RULES.noteGet; q.notes += 1; }
   }
 
   card(o) { this.emit({ t: 'card', p: this.i, ...o }); }
@@ -86,12 +106,20 @@ class Turn {
     if (this.s.phase === 'choice') return this.choose(a);
     if (a.type === 'spin') { this.spin(); return null; }
     if (a.type === 'item') return this.useItem(a);
+    if (a.type === 'repay') {
+      const { p } = this;
+      if (!p.notes) return '約束手形は持っていません';
+      if (p.cash < RULES.noteGet) return `返すには${usd(RULES.noteGet)}が必要です`;
+      p.cash -= RULES.noteGet;
+      p.notes -= 1;
+      this.emit({ t: 'item', p: this.i, title: '約束手形を返す', text: `${usd(RULES.noteGet)}を銀行に返した。残り${p.notes}枚` });
+      return null;
+    }
     return '今はその操作はできません';
   }
 
   spin(fixed) {
-    const n = fixed ?? this.roll();
-    if (!fixed) this.emit({ t: 'spin', p: this.i, n, why: 'すすむ' });
+    const n = fixed ?? this.spinFor('すすむ');
     const steps = this.p.boost ? n * 2 : n;
     this.p.boost = false;
     this.move(steps);
@@ -102,21 +130,17 @@ class Turn {
     const id = String(a.item);
     const at = p.items.indexOf(id);
     if (at < 0) return 'そのカードは持っていません';
-    if (ITEMS[id].passive) return '持っているだけで効果があります';
     let target = null;
     if (id === 'delay') {
       target = this.s.players[a.target];
-      if (!target || target === p || target.goal || target.skip) return '相手を選びなおしてください';
+      if (!target || target === p || isDone(target) || target.skip) return '相手を選びなおしてください';
     }
-    if (id === 'pick' && !(Number.isInteger(a.n) && a.n >= 1 && a.n <= WHEEL)) return '1〜10で選んでください';
+    if (id === 'pick' && !(Number.isInteger(a.n) && a.n >= 1 && a.n <= WHEEL)) return `1〜${WHEEL}で選んでください`;
     if (id === 'express' && p.boost) return 'もう使っています';
     p.items.splice(at, 1);
-    const say = (text) => this.emit({ t: 'item', p: this.i, item: id, text });
+    const say = (text) => this.emit({ t: 'item', p: this.i, title: ITEMS[id].name, text });
     if (id === 'express') { p.boost = true; say('次の目が2倍になる！'); }
-    if (id === 'split') {
-      const got = this.collect(25);
-      say(`全員から集めて +${got}万円`);
-    }
+    if (id === 'split') say(`全員から集めて +${usd(this.collect(5000))}`);
     if (id === 'delay') { target.skip = true; say(`${target.name}さんは次の番お休み`); }
     if (id === 'pick') { say(`${a.n}マス先へ案内スタート`); this.spin(a.n); }
     return null;
@@ -141,7 +165,10 @@ class Turn {
       steps -= 1;
       const s = this.board.spaces[p.pos];
       if (s.stop) break;
-      if (s.type === 'pay' && steps > 0) { flush(); this.payday(); }
+      if (steps > 0) { // 通りすぎるだけで効果のあるマス
+        if (s.type === 'pay') { flush(); this.payday(); }
+        if (s.type === 'job' && s.pool === 'company' && !p.job) { flush(); this.hire(s, 'company'); }
+      }
     }
     flush();
     this.land(chained);
@@ -162,22 +189,19 @@ class Turn {
   }
 
   payday() {
-    const { p } = this;
-    const job = findJob(p.job);
-    let n = 30;
-    let text = 'アルバイト代';
-    if (job) {
-      text = `${job.name}の給料`;
-      n = job.salary;
-      if (job.spin) {
-        const r = this.roll();
-        n = job.spin * r;
-        text += `(目は${r})`;
-      }
-    }
-    if (p.home === 'cat') n += 15;
-    this.money(p, n);
+    const job = jobOf(this.p);
+    let n = job?.salary; let text = `${job?.name}の給料`;
+    if (!job) { const r = this.roll(); n = r * RULES.wage; text = `日雇いの給料（目は${r}）`; }
+    this.money(this.p, n);
     this.emit({ t: 'pay', p: this.i, n, text });
+  }
+
+  free(id) { return this.s.players.filter((q) => q.job?.id === id).length < (jobCard(id).count ?? 1); }
+
+  hire(s, id) {
+    this.p.job = { id, up: -1 };
+    const j = jobOf(this.p);
+    this.card({ space: s.id, title: `${j.name}になった`, text: s.text, show: { kind: 'job', id, up: -1 } });
   }
 
   // chained: 「進む・戻る」で来たとき。続けて「進む・戻る」は起こさない(無限ループ防止)
@@ -185,30 +209,49 @@ class Turn {
     const { p } = this;
     const s = this.board.spaces[p.pos];
     const base = { space: s.id, title: s.title, text: s.text };
+    if (this.board.bump && !s.stop && !isDone(p)) {
+      const ahead = this.others().find((q) => q.pos === p.pos && !isDone(q));
+      if (ahead) {
+        this.money(p, -RULES.bump);
+        this.money(ahead, RULES.bump);
+        this.card({ space: s.id, title: '追突！', text: `先にいた${ahead.name}さんに修理代を払う。`, delta: -RULES.bump });
+      }
+    }
     switch (s.type) {
       case 'money': {
-        if (s.amount <= -50 && this.insured()) { this.card({ ...base, note: '保険カードを使って損を防いだ！' }); break; }
+        if (s.risk && this.claim(s.risk)) { this.card({ ...base, note: `${INSURANCE[s.risk].name}で支払いなし！` }); break; }
         this.money(p, s.amount);
         this.card({ ...base, delta: s.amount });
         break;
       }
       case 'pay': this.payday(); break;
       case 'item': {
-        if (p.items.length >= MAX_ITEMS) {
-          this.money(p, ITEM_VALUE);
-          this.card({ ...base, delta: ITEM_VALUE, note: 'カードがいっぱいなので売った' });
-        } else {
-          const id = this.pickOne(Object.keys(ITEMS));
-          p.items.push(id);
-          this.card({ ...base, item: id, note: `「${ITEMS[id].name}」を手に入れた` });
-        }
+        if (p.items.length >= MAX_ITEMS) { this.card({ ...base, note: 'カードは3枚まで。今回はもらえない' }); break; }
+        const id = this.pickOne(Object.keys(ITEMS));
+        p.items.push(id);
+        this.card({ ...base, show: { kind: 'item', id } });
         break;
       }
-      case 'memory':
-        p.memories += 1;
-        this.card({ ...base, note: `思い出が1つ増えた(ゴールで${MEMORY_VALUE}万円)` });
+      case 'treasure': {
+        const left = TREASURES.filter((t) => !this.s.players.some((q) => q.treasures.includes(t.id)));
+        if (!left.length) { this.card({ ...base, note: 'お宝はもう残っていなかった' }); break; }
+        const t = this.pickOne(left);
+        p.treasures.push(t.id);
+        this.card({ ...base, show: { kind: 'treasure', id: t.id } });
         break;
-      case 'child': this.childSpace(base); break;
+      }
+      case 'rankup': this.rankUp(base); break;
+      case 'child': this.addRider(base); break;
+      case 'fire': {
+        if (!p.houses.length) { this.card({ ...base, note: '家がなかったので被害なし' }); break; }
+        const h = HOUSES.find((x) => x.id === p.houses[0]);
+        p.houses.shift();
+        const paid = this.claim('fire');
+        if (paid) this.money(p, h.cost);
+        this.card({ ...base, note: paid ? `${h.name}を失ったが、火災保険がおりた` : `${h.name}を失った……`, ...(paid && { delta: h.cost }) });
+        break;
+      }
+      case 'market': this.market(s, base); break;
       case 'skip': p.skip = true; this.card({ ...base, note: '次の番は1回休み' }); break;
       case 'go':
         if (chained) { this.card({ ...base, note: 'ここでひと休み' }); break; }
@@ -216,17 +259,12 @@ class Turn {
         if (s.amount > 0) this.move(s.amount, true); else this.back(-s.amount);
         return;
       case 'tax': {
-        const n = Math.floor(p.cash / 10);
-        if (n >= 50 && this.insured()) { this.card({ ...base, note: '保険カードを使って損を防いだ！' }); break; }
+        const n = Math.floor(p.cash / 10000) * 1000;
         this.money(p, -n);
         this.card({ ...base, delta: -n });
         break;
       }
-      case 'gift': {
-        const n = this.collect(s.amount);
-        this.card({ ...base, delta: n });
-        break;
-      }
+      case 'gift': this.card({ ...base, delta: this.collect(s.amount) }); break;
       case 'first': {
         const owner = this.s.owners[s.id];
         if (owner === undefined) {
@@ -243,8 +281,7 @@ class Turn {
         break;
       }
       case 'luck': {
-        const n = this.roll();
-        this.emit({ t: 'spin', p: this.i, n, why: s.title });
+        const n = this.spinFor(s.title);
         const d = n % 2 ? s.amount : -s.amount;
         this.money(p, d);
         this.card({ ...base, delta: d, note: n % 2 ? `${n}は奇数。もらえる！` : `${n}は偶数。払う……` });
@@ -261,61 +298,164 @@ class Turn {
         this.emit({ t: 'move', p: this.i, path: [to] });
         break;
       }
+      case 'job': if (this.offerJob(s, base)) return; break;
+      case 'marry': this.marry(s, base); break;
       case 'lot':
         this.ask('lot', s, [
-          { id: 'yes', name: '50万円で引く', desc: '目が10なら400万円、8〜9なら150万円、5〜7なら50万円' },
+          { id: 'yes', name: `${usd(LOT)}で引く`, desc: '目が10なら$200,000、8〜9なら$80,000、5〜7なら$20,000' },
           { id: 'no', name: '見送る', desc: '堅実がいちばん' },
         ]);
         return;
       case 'duel':
-        this.ask('duel', s, this.s.players.flatMap((q, i) => (q === p ? [] : [{ id: String(i), name: `${q.name}さん`, desc: `所持金 ${q.cash}万円`, player: i }])));
+        this.ask('duel', s, this.s.players.flatMap((q, i) => (q === p ? [] : [{ id: String(i), name: `${q.name}さん`, desc: `所持金 ${usd(q.cash)}`, player: i }])));
         return;
-      case 'route': case 'job': case 'home': case 'house': this.stopSpace(s); return;
+      case 'insure': {
+        const list = Object.entries(INSURANCE).filter(([id, x]) => !p.insurance.includes(id) && x.cost <= p.cash);
+        if (!list.length) { this.card({ ...base, note: '入れる保険はなかった' }); break; }
+        this.ask('insure', s, [...list.map(([id, x]) => ({ id, name: `${x.name}　${usd(x.cost)}`, desc: x.desc })), { id: 'no', name: '入らない', desc: 'そのまま先へ進む' }]);
+        return;
+      }
+      case 'house': {
+        const list = HOUSES.filter((h) => h.cost <= p.cash && !this.s.players.some((q) => q.houses.includes(h.id)));
+        if (!list.length) { this.card({ ...base, note: '現金で買える家は残っていなかった' }); break; }
+        this.ask('house', s, [...list.map((h) => ({ id: h.id, name: `${h.name}　${usd(h.cost)}`, desc: `終了時に${usd(h.cost * RULES.houseRate)}で売れる。${h.text}`, house: h.id })), { id: 'no', name: '買わない', desc: '身軽がいちばん' }]);
+        return;
+      }
+      case 'stock': {
+        const most = Math.min(3, Math.floor(p.cash / RULES.sharePrice));
+        if (!most) { this.card({ ...base, note: `株券は1枚${usd(RULES.sharePrice)}。手持ちが足りない` }); break; }
+        this.ask('stock', s, [...Array.from({ length: most }, (_, k) => ({ id: String(k + 1), name: `${k + 1}枚買う　${usd((k + 1) * RULES.sharePrice)}`, desc: `終了時に${usd((k + 1) * RULES.share)}になる` })), { id: 'no', name: '買わない', desc: '値動きは心臓に悪い' }]);
+        return;
+      }
+      case 'settle': if (this.settle(s)) return; break;
+      case 'route':
+        this.ask('route', s, s.routes.map((r) => ({ id: r.id, name: r.name, desc: r.desc })));
+        return;
       case 'goal': this.arrive(); break;
       default: break;
     }
     this.nextTurn();
   }
 
-  insured() {
-    const at = this.p.items.indexOf('insure');
+  // 保険証券を1枚使う
+  claim(id) {
+    const at = this.p.insurance.indexOf(id);
     if (at < 0) return false;
-    this.p.items.splice(at, 1);
+    this.p.insurance.splice(at, 1);
     return true;
   }
 
-  childSpace(base) {
+  offerJob(s, base) {
     const { p } = this;
-    if (p.home === 'cat') {
-      p.kittens += 1;
-      this.card({ ...base, text: '子猫が生まれた！ 家じゅうが毛だらけ。', note: `子猫 +1(ゴールで${KITTEN_VALUE}万円)` });
-    } else if (p.home === 'partner') {
-      p.kids += 1;
-      const n = this.collect(10);
-      this.card({ ...base, text: '新しい家族が増えた！ 全員からお祝い。', delta: n, note: '子ども +1(ゴールで仕送りがある)' });
-    } else {
-      this.money(p, -20);
-      this.card({ ...base, text: '友人に赤ちゃんが！ お祝いを贈る。', delta: -20 });
+    if (s.pool === 'company') {
+      if (p.job) this.card({ ...base, note: 'いまの職業をつづける' }); else this.hire(s, 'company');
+      return false;
     }
+    let ids;
+    if (s.pool === 'any' || s.pool === 'pro') {
+      const pool = JOBS.map((j) => j.id).filter((id) => this.free(id) && id !== p.job?.id && (s.pool === 'any' || id !== 'company'));
+      ids = [0, 1].flatMap(() => (pool.length ? pool.splice(Math.floor(this.rng() * pool.length), 1) : []));
+    } else ids = this.free(s.pool) ? [s.pool] : [];
+    if (!ids.length) { this.card({ ...base, note: s.pool === p.job?.id ? 'もうこの職業についている' : 'この職業カードは、もうほかの人が持っている' }); return false; }
+    this.ask('job', s, [...ids.map((id) => { const j = jobCard(id); return { id, name: j.name, desc: `給料${usd(j.salary)}`, job: id }; }), { id: 'no', name: p.job ? 'いまの職業をつづける' : '断る', desc: '職業カードを受け取らない' }]);
+    return true;
+  }
+
+  rankUp(base) {
+    const { p } = this;
+    const j = jobOf(p);
+    if (!j) { this.card({ ...base, note: '職業カードがないので、何も起こらない' }); return; }
+    if (j.up >= 0) { this.money(p, 10000); this.card({ ...base, delta: 10000, note: `すでに${j.name}。特別手当をもらう` }); return; }
+    const n = this.spinFor(`${j.from}〜10で昇進`);
+    if (n < j.from) { this.card({ ...base, note: `目は${n}。今回は見送り……` }); return; }
+    p.job.up = Math.floor(this.rng() * jobCard(j.id).ups.length);
+    this.card({ ...base, title: `${jobOf(p).name}に昇進！`, show: { kind: 'job', id: j.id, up: p.job.up } });
+  }
+
+  marry(s, base) {
+    const { p } = this;
+    if (p.married) { this.money(p, 10000); this.card({ ...base, title: '結婚記念日', text: 'ふたりで過ごした日々に乾杯。', delta: 10000 }); return; }
+    const n = this.spinFor('1〜7で結婚');
+    if (n > 7 || riders(p) >= RULES.seats) { this.money(p, 5000); this.card({ ...base, title: '気ままなひとり旅', text: '今はまだ、自分の時間を楽しもう。', delta: 5000 }); return; }
+    p.married = true;
+    this.card({ ...base, title: '結婚！', text: '助手席に、人生の相棒が乗りこんだ。', delta: this.collect(3000), note: '全員からお祝い$3,000ずつ' });
+  }
+
+  addRider(base) {
+    const { p } = this;
+    if (riders(p) >= RULES.seats) { this.card({ ...base, note: '車はもう満員' }); return; }
+    if (p.married) {
+      p.kids += 1;
+      this.card({ ...base, text: base.text || '新しい家族が増えた！', delta: this.collect(1000), note: '全員からお祝い$1,000ずつ' });
+    } else {
+      p.pets += 1;
+      this.card({ ...base, title: '犬がついてきた', text: '後部座席が、すっかり気に入ったらしい。', note: '同乗者が1匹増えた' });
+    }
+  }
+
+  market(s, base) {
+    const n = this.spinFor('株価は？');
+    const rate = n <= 3 ? -4000 : n <= 7 ? 3000 : 10000;
+    for (const q of this.s.players) if (q.shares && !q.frontier) this.money(q, rate * q.shares);
+    const mine = rate * this.p.shares;
+    this.card({ ...base, text: n <= 3 ? '株価が急落！' : n <= 7 ? '株価はじわじわ上がった。' : '株価が急上昇！', ...(mine && { delta: mine }), note: `株券1枚につき、全員が${usd(Math.abs(rate))}${rate < 0 ? '払う' : 'もらう'}` });
+  }
+
+  // 決算日。返しきれず賭けに出るときは true(選択待ち)
+  settle(s) {
+    const { p } = this;
+    p.settled = true;
+    const n = riders(p);
+    if (n) {
+      this.money(p, n * RULES.family);
+      this.card({ space: s.id, title: '決算日', text: `同乗者${n}人ぶんのお祝い金を受け取る。`, delta: n * RULES.family });
+    }
+    if (!p.notes) {
+      if (!n) this.card({ space: s.id, title: '決算日', text: '借金なし。すがすがしい気分で先へ進む。' });
+      return false;
+    }
+    const due = p.notes * RULES.noteDue;
+    const sold = [];
+    while (p.cash < due && p.treasures.length) {
+      const t = p.treasures.map((id) => TREASURES.find((x) => x.id === id)).sort((a, b) => a.value - b.value)[0];
+      p.treasures = p.treasures.filter((id) => id !== t.id);
+      p.cash += t.value; sold.push(t.name);
+    }
+    while (p.cash < due && p.houses.length) {
+      const h = HOUSES.find((x) => x.id === p.houses[0]);
+      p.houses.shift();
+      p.cash += h.cost * RULES.houseRate; sold.push(h.name);
+    }
+    if (p.cash >= due) {
+      const k = p.notes;
+      p.cash -= due; p.notes = 0;
+      this.card({ space: s.id, title: '借金を完済', text: `約束手形${k}枚を、1枚${usd(RULES.noteDue)}で返した。`, delta: -due, ...(sold.length && { note: `${sold.join('、')}を売って返した` }) });
+      return false;
+    }
+    this.s.phase = 'choice';
+    this.s.pending = {
+      kind: 'gamble', space: s.id, title: '人生最大の賭け', text: `返済額${usd(due)}に届かない。数字を1つ選び、当たれば${usd(RULES.jackpot)}。外れたら全財産を失って開拓地へ。`,
+      options: Array.from({ length: WHEEL }, (_, k) => ({ id: String(k + 1), name: String(k + 1), desc: '' })),
+    };
+    return true;
+  }
+
+  gamble(s, pick) {
+    const { p } = this;
+    const n = this.spinFor(`${pick}に賭ける！`);
+    const due = p.notes * RULES.noteDue;
+    if (n === pick && p.cash + RULES.jackpot >= due) {
+      p.cash += RULES.jackpot - due; p.notes = 0;
+      this.card({ space: s.id, title: '奇跡の大逆転！', text: '借金をすべて返し、胸を張って先へ進む。', delta: RULES.jackpot - due });
+      return;
+    }
+    Object.assign(p, { cash: 0, notes: 0, houses: [], treasures: [], shares: 0, insurance: [], items: [], frontier: true });
+    this.card({ space: s.id, title: '開拓地へ', text: '全財産を手放し、荒野でやりなおす。', note: `自分の番ごとに、出た目×${usd(RULES.frontier)}をかせぐ` });
   }
 
   ask(kind, s, options) {
     this.s.phase = 'choice';
     this.s.pending = { kind, space: s.id, title: s.title, text: s.text, options };
-  }
-
-  stopSpace(s) {
-    if (s.type === 'route') {
-      this.ask('route', s, s.routes.map((r) => ({ id: r.id, name: r.name, desc: r.desc })));
-    } else if (s.type === 'job') {
-      const pool = s.pool === 'any' ? [...JOBS.general, ...JOBS.pro] : [...JOBS[s.pool]];
-      const two = [0, 1].map(() => pool.splice(Math.floor(this.rng() * pool.length), 1)[0]);
-      this.ask('job', s, two.map((j) => ({ id: j.id, name: j.name, desc: j.spin ? j.note : `給料${j.salary}万円。${j.note}` })));
-    } else if (s.type === 'home') {
-      this.ask('home', s, HOMES.map(({ id, name, desc }) => ({ id, name, desc })));
-    } else {
-      this.ask('house', s, HOUSES.map(({ id, name, desc }) => ({ id, name, desc })));
-    }
   }
 
   choose(a) {
@@ -326,48 +466,64 @@ class Turn {
     const s = this.board.spaces[q.space];
     this.s.phase = 'spin';
     this.s.pending = null;
-    const base = { space: s.id, title: opt.name, choice: true };
-    if (q.kind === 'route') {
-      const r = s.routes.find((x) => x.id === opt.id);
-      p.route = r.to;
-      if (r.fee) this.money(p, -r.fee);
-      this.card({ ...base, text: `${r.name}へ進むことにした。`, ...(r.fee && { delta: -r.fee }) });
-    } else if (q.kind === 'job') {
-      p.job = opt.id;
-      this.card({ ...base, text: `今日から${opt.name}！`, note: opt.desc });
-    } else if (q.kind === 'home') {
-      p.home = opt.id;
-      let delta = 100;
-      if (opt.id === 'partner') delta = this.collect(20); else {
-        if (opt.id === 'cat') delta = -30;
-        this.money(p, delta);
+    const base = { space: s.id, title: s.title, choice: true };
+    const no = opt.id === 'no';
+    switch (q.kind) {
+      case 'ready':
+        p.ready = true;
+        if (!no) { this.money(p, -INSURANCE.car.cost); p.insurance.push('car'); }
+        this.emit({ t: 'turn', p: this.i });
+        return null; // 続けてルーレットをまわす
+      case 'route': {
+        const r = s.routes.find((x) => x.id === opt.id);
+        p.route = r.to;
+        if (r.fee) this.money(p, -r.fee);
+        this.card({ ...base, title: r.name, text: 'この道を進むことにした。', ...(r.fee && { delta: -r.fee }) });
+        break;
       }
-      this.card({ ...base, text: { partner: 'みんなにお祝いされて新生活。', cat: '主導権は初日から猫にある。', solo: '冷蔵庫のプリンは全部自分のもの。' }[opt.id], delta });
-    } else if (q.kind === 'house') {
-      const h = HOUSES.find((x) => x.id === opt.id);
-      p.house = h.id;
-      this.money(p, -h.cost);
-      this.card({ ...base, text: '新しい鍵を受け取った。', ...(h.cost && { delta: -h.cost }) });
-    } else if (q.kind === 'lot') {
-      if (opt.id === 'no') this.card({ ...base, title: s.title, text: '今回は見送った。懐はあたたかいまま。' });
-      else {
-        this.money(p, -50);
-        const n = this.roll();
-        this.emit({ t: 'spin', p: this.i, n, why: s.title });
-        const win = n === 10 ? 400 : n >= 8 ? 150 : n >= 5 ? 50 : 0;
+      case 'job': if (no) this.card({ ...base, text: '職業カードは受け取らなかった。' }); else this.hire(s, opt.id); break;
+      case 'insure':
+        if (no) { this.card({ ...base, text: '保険には入らなかった。' }); break; }
+        this.money(p, -INSURANCE[opt.id].cost); p.insurance.push(opt.id);
+        this.card({ ...base, title: `${INSURANCE[opt.id].name}に加入`, text: INSURANCE[opt.id].desc, delta: -INSURANCE[opt.id].cost });
+        break;
+      case 'house': {
+        if (no) { this.card({ ...base, text: '今回は買わなかった。' }); break; }
+        const h = HOUSES.find((x) => x.id === opt.id);
+        this.money(p, -h.cost); p.houses.push(h.id);
+        this.card({ ...base, title: '家を買った', text: h.text, delta: -h.cost, show: { kind: 'house', id: h.id } });
+        break;
+      }
+      case 'stock': {
+        if (no) { this.card({ ...base, text: '今回は買わなかった。' }); break; }
+        const k = Number(opt.id);
+        this.money(p, -k * RULES.sharePrice); p.shares += k;
+        this.card({ ...base, text: `株券を${k}枚買った。`, delta: -k * RULES.sharePrice });
+        break;
+      }
+      case 'gamble': this.gamble(s, Number(opt.id)); break;
+      case 'lot': {
+        if (no) { this.card({ ...base, text: '今回は見送った。懐はあたたかいまま。' }); break; }
+        this.money(p, -LOT);
+        const n = this.spinFor(s.title);
+        const win = n === 10 ? 200000 : n >= 8 ? 80000 : n >= 5 ? LOT : 0;
         this.money(p, win);
-        this.card({ ...base, title: s.title, text: n === 10 ? '大当たり！ 鐘が鳴りやまない。' : win > 50 ? '当たり！' : win ? '元は取れた。' : 'はずれ。参加賞は深呼吸。', delta: win - 50 });
+        this.card({ ...base, text: n === 10 ? '大当たり！ 鐘が鳴りやまない。' : win > LOT ? '当たり！' : win ? '元は取れた。' : 'はずれ。参加賞は深呼吸。', ...(win !== LOT && { delta: win - LOT }) });
+        break;
       }
-    } else if (q.kind === 'duel') {
-      const vi = Number(opt.id);
-      const v = this.s.players[vi];
-      let a1; let b1;
-      do { a1 = this.roll(); b1 = this.roll(); } while (a1 === b1);
-      const n = Math.abs(a1 - b1) * 12;
-      const win = a1 > b1;
-      this.money(p, win ? n : -n);
-      this.money(v, win ? -n : n);
-      this.emit({ t: 'duel', p: this.i, q: vi, a: a1, b: b1, n, title: s.title });
+      case 'duel': {
+        const vi = Number(opt.id);
+        const v = this.s.players[vi];
+        let a1; let b1;
+        do { a1 = this.roll(); b1 = this.roll(); } while (a1 === b1);
+        const n = Math.abs(a1 - b1) * 4000;
+        const win = a1 > b1;
+        this.money(p, win ? n : -n);
+        this.money(v, win ? -n : n);
+        this.emit({ t: 'duel', p: this.i, q: vi, a: a1, b: b1, n, title: s.title });
+        break;
+      }
+      default: break;
     }
     this.nextTurn();
     return null;
@@ -377,23 +533,30 @@ class Turn {
     const { p } = this;
     this.s.arrived += 1;
     p.goal = this.s.arrived;
-    const bonus = ARRIVE[p.goal - 1] ?? 0;
+    const bonus = RULES.arrive[p.goal - 1] ?? 0;
     this.money(p, bonus);
     this.card({ space: this.board.goal, title: 'ゴールに到着', text: `${p.goal}番のりでゴール！`, ...(bonus && { delta: bonus }) });
   }
 
   nextTurn() {
     const { s } = this;
-    if (s.players.every((q) => q.goal)) { this.finish(); return; }
+    if (s.players.every(isDone)) { this.finish(); return; }
     for (;;) {
       s.turn = (s.turn + 1) % s.players.length;
       if (s.turn === 0) s.round += 1;
       const q = s.players[s.turn];
-      if (q.goal) continue;
+      if (isDone(q)) { // 旅を終えた人も、自分の番ごとにルーレットをまわす
+        const n = this.roll();
+        const got = q.frontier ? n * RULES.frontier : n === 8 ? RULES.goalLucky : 0;
+        q.cash += got;
+        this.emit({ t: 'bonus', p: s.turn, n, got, frontier: q.frontier });
+        continue;
+      }
       if (q.skip) { q.skip = false; this.emit({ t: 'turn', p: s.turn, skipped: true }); continue; }
       break;
     }
     this.emit({ t: 'turn', p: s.turn });
+    askReady(s);
   }
 
   finish() {
@@ -401,18 +564,11 @@ class Turn {
     s.phase = 'over';
     const rows = s.players.map((p, i) => {
       const lines = [['所持金', p.cash]];
-      const h = HOUSES.find((x) => x.id === p.house);
-      if (h?.spin) { const n = this.roll(); lines.push([`${h.name}(目は${n})`, h.spin * n]); }
-      if (h?.value) lines.push([h.name, h.value]);
-      if (p.kids) {
-        let n = 0;
-        for (let k = 0; k < p.kids; k += 1) n += this.roll() * CHILD_VALUE;
-        lines.push([`子ども${p.kids}人の仕送り`, n]);
-      }
-      if (p.kittens) lines.push([`子猫${p.kittens}匹のしあわせ`, p.kittens * KITTEN_VALUE]);
-      if (p.memories) lines.push([`思い出${p.memories}つ`, p.memories * MEMORY_VALUE]);
-      if (p.items.length) lines.push([`残ったカード${p.items.length}枚`, p.items.length * ITEM_VALUE]);
-      if (p.loans) lines.push([`借金の返済${p.loans}口`, -p.loans * LOAN_BACK]);
+      if (!p.settled && riders(p)) lines.push([`同乗者${riders(p)}人`, riders(p) * RULES.family]);
+      for (const id of p.houses) { const h = HOUSES.find((x) => x.id === id); lines.push([`${h.name}を売却`, h.cost * RULES.houseRate]); }
+      for (const id of p.treasures) { const t = TREASURES.find((x) => x.id === id); lines.push([t.name, t.value]); }
+      if (p.shares) lines.push([`株券${p.shares}枚`, p.shares * RULES.share]);
+      if (p.notes) lines.push([`約束手形${p.notes}枚の返済`, -p.notes * RULES.noteDue]);
       return { p: i, lines, total: lines.reduce((n, l) => n + l[1], 0) };
     });
     rows.sort((a, b) => b.total - a.total);
@@ -422,25 +578,32 @@ class Turn {
   }
 }
 
-export const findJob = (id) => [...JOBS.general, ...JOBS.pro].find((j) => j.id === id) ?? null;
-
-// CPUと、時間切れ・切断中の人の代わりに動く簡単な思考。
+// CPUと、時間切れ・切断中の人の代わりに動く簡単な思考。cautious は本人不在のときの控えめな動き。
 export function autoAction(state, rng = Math.random, cautious = false) {
   const p = state.players[state.turn];
+  const any = (l) => l[Math.floor(rng() * l.length)];
   if (state.phase === 'choice') {
     const { kind, options } = state.pending;
-    let pool = options;
-    if (kind === 'house') pool = options.filter((o) => HOUSES.find((h) => h.id === o.id).cost <= p.cash);
-    if (kind === 'lot' && (cautious || p.cash < 100)) pool = options.filter((o) => o.id === 'no');
-    return { type: 'choose', id: pool[Math.floor(rng() * pool.length)].id };
+    const no = options.find((o) => o.id === 'no');
+    const rest = options.filter((o) => o.id !== 'no');
+    const pick = (o) => ({ type: 'choose', id: o.id });
+    if (kind === 'job') { // 給料の高いほう。いまより下がるなら断る
+      const best = rest.map((o) => ({ o, n: jobCard(o.id).salary })).sort((a, b) => b.n - a.n)[0];
+      return pick(best.n > (jobOf(p)?.salary ?? 0) ? best.o : no);
+    }
+    if (kind === 'house') return pick(cautious ? no : rng() < 0.75 ? rest.at(-1) : any(options));
+    if (['insure', 'stock', 'lot', 'ready'].includes(kind)) return pick(cautious || (kind === 'lot' && p.cash < 60000) || rng() < 0.35 ? no : any(rest));
+    return pick(any(options));
   }
+  if (p.notes && p.cash > RULES.noteGet + 15000) return { type: 'repay' };
   if (!cautious && rng() < 0.5) {
     if (p.items.includes('split')) return { type: 'item', item: 'split' };
     if (p.items.includes('express') && !p.boost) return { type: 'item', item: 'express' };
+    if (p.items.includes('pick')) return { type: 'item', item: 'pick', n: 1 + Math.floor(rng() * WHEEL) };
     if (p.items.includes('delay')) {
       const t = state.players
         .map((q, i) => ({ q, i }))
-        .filter(({ q }) => q !== p && !q.goal && !q.skip)
+        .filter(({ q }) => q !== p && !isDone(q) && !q.skip)
         .sort((a, b) => b.q.cash - a.q.cash)[0];
       if (t) return { type: 'item', item: 'delay', target: t.i };
     }

@@ -1,21 +1,24 @@
 // 盤面の描画。地面・道・マスは1枚のSVG、コマはその上に重ねたHTML要素。
 import { buildBoard, MAP_W, TYPES } from '../shared/map.js';
+import { usd } from '../shared/catalog.js';
 import { COLORS, esc, iconHtml } from './icons.js';
 
 export const TILE = {
-  start: ['#2c6e49'], goal: ['#a8281f'], route: ['#a8281f'], job: ['#a8281f'], home: ['#a8281f'], house: ['#a8281f'],
-  pay: ['#2f7f4f'], item: ['#6b4796'], memory: ['#b04c7a'], duel: ['#c2571f'], child: ['#c0607a'], lot: ['#a87412'],
+  start: ['#2c6e49'], goal: ['#a8281f'], route: ['#a8281f'], house: ['#a8281f'], marry: ['#a8281f'], settle: ['#a8281f'],
+  job: ['#22497c'], rankup: ['#8a6210'], treasure: ['#64407f'], insure: ['#1d7f7d'], fire: ['#7e2f1c'], stock: ['#3f5d2c'], market: ['#4d6b1f'],
+  pay: ['#2f7f4f'], item: ['#2f6f74'], duel: ['#c2571f'], child: ['#c0607a'], lot: ['#a87412'],
   gift: ['#1d7f7d'], go: ['#2f7fa3'], first: ['#8f6a10'], luck: ['#b5531f'], warp: ['#33324c'], skip: ['#5a5762'], tax: ['#6f5136'],
 };
 export const tileColor = (s) => (s.type === 'money' ? (s.amount < 0 ? '#b8372b' : '#2a65a3') : TILE[s.type][0]);
-export const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+export const signed = (n) => (n > 0 ? `+${usd(n)}` : usd(n));
+const brief = (n) => (n >= 1000 ? `${n / 1000}K` : n); // マスの幅に入らない額の略記
 export function tileMark(s) {
   if (s.type === 'money') return signed(s.amount);
-  if (s.type === 'gift') return `皆${signed(s.amount)}`;
+  if (s.type === 'gift') return `全員${s.amount < 0 ? 'へ' : 'から'}$${brief(Math.abs(s.amount))}`;
   if (s.type === 'go') return s.amount > 0 ? `${s.amount}すすむ` : `${-s.amount}もどる`;
-  if (s.type === 'first') return `先着${s.amount}`;
-  if (s.type === 'luck') return `運±${s.amount}`;
-  return { start: 'スタート', goal: 'ゴール', pay: '給料日', item: 'カード', memory: '思い出', duel: '対決', child: '家族', lot: 'くじ', warp: 'トンネル', skip: '1回休み', tax: '税金', job: '就職', home: '暮らし', house: '住まい', route: 'わかれ道' }[s.type] ?? TYPES[s.type].name;
+  if (s.type === 'first') return `先着$${brief(s.amount)}`;
+  if (s.type === 'luck') return `運±$${brief(s.amount)}`;
+  return { start: 'スタート', goal: 'ゴール', pay: '給料日', route: 'わかれ道', house: '家を買う', fire: '家を失う', skip: '1回休み' }[s.type] ?? TYPES[s.type].name;
 }
 
 // ---- 盤面に置く立体の模型。光は左上から、影は右下へ落ちる ----
@@ -80,11 +83,12 @@ const wideTile = (s) => (s.stop && s.x === MAP_W / 2 ? 138 : TW);
 function tileSvg(s) {
   const w = wideTile(s); const x = s.x - w / 2; const y = s.y - TH / 2;
   const mark = tileMark(s); const t = lines(s.title);
-  const size = mark.length > 5 ? 14 : mark.length > 4 ? 16 : 20;
+  const units = [...mark].reduce((n, c) => n + (c.charCodeAt(0) > 255 && c !== '−' ? 1 : 0.6), 0);
+  const size = Math.min(20, (w - 9) / units);
   const edge = s.stop ? `<rect x="${x + 3.5}" y="${y + 3.5}" width="${w - 7}" height="${TH - 7}" rx="2" fill="none" stroke="#fbf0d4" stroke-width="1.2"/>` : '';
   return `<g class="tile" data-space="${s.id}" tabindex="0" role="button" aria-label="${esc(`${mark} ${s.title}`)}">
     <rect x="${x}" y="${y}" width="${w}" height="${TH}" rx="3" fill="${tileColor(s)}"/>${edge}
-    <text x="${s.x}" y="${y + 27}" text-anchor="middle" font-size="${size}" font-weight="900" fill="#fffaf0">${esc(mark)}</text>
+    <text x="${s.x}" y="${y + 27}" text-anchor="middle" font-size="${size.toFixed(1)}" font-weight="900" fill="#fffaf0">${esc(mark)}</text>
     <path d="M${s.x - 30} ${y + 35.5}h60" stroke="#fffaf0" stroke-opacity=".5" stroke-width=".8"/>
     ${t.map((l, i) => `<text x="${s.x}" y="${y + (t.length === 1 ? 54 : 49 + i * 14)}" text-anchor="middle" font-size="12" font-weight="700" fill="#fffaf0"${[...l].length > 6 && w < 100 ? ' textLength="83" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(l)}</text>`).join('')}</g>`;
 }

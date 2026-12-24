@@ -36,7 +36,7 @@ function show(name, html) {
   screen = name; app.onclick = null; app.onchange = null; app.innerHTML = html;
   scrollTo(0, 0);
 }
-const HERO = `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml()}</div><div class="heronotes">${notesHtml(660)}</div>
+const HERO = `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml()}</div><div class="heronotes">${notesHtml(185000)}</div>
   <div class="cast">${['hat', 'car', 'ship'].map((f, i) => `<div class="piece" style="--c:${COLORS[i]}"><u></u><i>${iconHtml({ kind: 'face', face: f, back: BACKS[i] })}</i></div>`).join('')}</div></div>`;
 
 // ---- 登録とログイン ----
@@ -141,7 +141,7 @@ function profile() {
 }
 
 function rules() {
-  sheet({ title: '遊び方', body: `<ul class="rules"><li>順番にルーレットをまわし、出た目だけアイコンが進みます。</li><li>止まったマスで、お金・家族・思い出などが増えたり減ったりします。</li><li>赤い縁どりのマスでは必ず止まり、進路や仕事、住まいを選びます。</li><li>給料日は、通りすぎるだけでも給料がもらえます。</li><li>「先着」のマスは最初に着いた人のもの。あとから来た人は持ち主に半額を払います。</li><li>「トンネル」は次のトンネルへの近道。最後のトンネルに止まると逆もどりします。</li><li>カードは、自分の番でルーレットをまわす前に使えます。</li><li>全員がゴールしたら、お金に家や思い出を足して順位を決めます。早くゴールした人にはボーナスがあります。</li></ul>` });
+  sheet({ title: '遊び方', body: `<ul class="rules"><li><b>目的</b>：最後にいちばんお金を持っている人の勝ちです。</li><li><b>進み方</b>：順番にルーレットをまわし、出た目だけコマを進めます。赤いマスでは必ず止まります。</li><li><b>コース</b>：ビジネスコースなら必ず会社員に。専門職コースは給料の高い職業をねらえますが、職業マスに止まれないこともあります。</li><li><b>職業カード</b>：給料日に止まるか通りすぎると給料がもらえます。同じカードは早い者勝ちで、ランクアップのマスで昇進すると給料が上がります。</li><li><b>お宝・家・株券</b>：終了時に、お宝はカードの値段、家は買った値段の2倍、株券は1枚$10,000で売れます。家は手持ちの現金でだけ買えます。</li><li><b>保険証券</b>：自動車と生命は支払いを1回免除。火災は、家を失ったときに買った値段が戻ります。</li><li><b>約束手形</b>：お金が足りないと、1枚$20,000を自動で借ります。自分の番に$20,000で返せますが、決算日以降は1枚$25,000です。</li><li><b>決算日</b>：同乗者1人につき$30,000をもらい、手形をすべて返します。返せないと「人生最大の賭け」。数字を1つ当てれば$500,000、外れたら全財産を失い、開拓地で自分の番ごとに出た目×$1,000をかせぎます。</li><li><b>先着とトンネル</b>：先着のマスは最初の人のもので、あとの人は半額を払います。トンネルは先への近道ですが、最後のトンネルは逆もどりです。</li><li><b>ゴールのあと</b>：着いた順に賞金があり、その後も自分の番に8が出ると$20,000もらえます。</li></ul>` });
 }
 
 // ---- ロビー ----
@@ -211,7 +211,7 @@ async function mapsScreen() {
     ({
       back: home, edit: () => edit(maps[i]), look: () => lookMap(PRESETS[i]),
       copy: () => create({ ...PRESETS[i], title: [...`${PRESETS[i].title}の写し`].slice(0, LIMITS.mapTitle).join('') }),
-      blank: () => create({ title: '新しいマップ', startCash: 200, sections: [{ kind: 'road', scene: 'dawn', name: '', spaces: ['money', 'item', 'job', 'pay', 'memory'].map((type) => ({ type })) }] }),
+      blank: () => create({ v: 2, title: '新しいマップ', startCash: 5000, sections: [{ kind: 'road', scene: 'dawn', name: '', spaces: ['money', 'item', 'job', 'pay', 'treasure', 'settle'].map((type) => ({ type })) }] }),
       del: async () => { if (await confirmBox('マップを削除', `「${maps[i].title}」を削除します。元に戻せません。`, '削除する')) { await attempt(() => backend.deleteMap(maps[i].id)); mapsScreen(); } },
       export: () => sheet({ title: 'マップの書き出し', body: '<p>この文字を保存しておくと、あとで「ファイルから読み込む」で戻せます。</p><textarea id="ex" rows="7" readonly></textarea><div class="row"><button class="btn" id="ex-copy">コピー</button><a class="btn red" id="ex-save" download="map.json">ファイルに保存</a></div>',
         setup: (d) => {

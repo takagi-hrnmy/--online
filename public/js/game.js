@@ -1,8 +1,8 @@
 // ゲーム中の画面。サーバーから届いたイベントを順番に演出し、終わったら操作を出す。
-import { eventMs, findJob, WHEEL } from '../shared/engine.js';
-import { HOMES, HOUSES, ITEMS } from '../shared/catalog.js';
+import { eventMs, isDone, jobOf, riders, WHEEL } from '../shared/engine.js';
+import { INSURANCE, ITEMS, RULES, usd } from '../shared/catalog.js';
 import { BoardView, signed, tileColor, tileMark } from './boardview.js';
-import { COLORS, esc, iconHtml, notesHtml, wheelHtml } from './icons.js';
+import { COLORS, esc, iconHtml, notesHtml, playCard, wheelHtml } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { isMuted, sfx, toggleMute } from './sfx.js';
 
@@ -101,16 +101,19 @@ export class GameView {
       const s = this.board.board.spaces[e.space];
       this.cash(e.cash);
       (e.delta > 0 ? sfx.gain : e.delta < 0 ? sfx.loss : sfx.card)();
-      await this.pop(`<div class="event" style="--t:${tileColor(s)}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span><em>${esc(e.choice ? '決定' : tileMark(s))}</em></header><h3>${esc(e.title)}</h3>${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.delta ? notesHtml(e.delta) : ''}${e.delta ? `<strong class="${e.delta > 0 ? 'up' : 'down'}">${signed(e.delta)}万円</strong>` : ''}${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}</div>`, ms);
+      await this.pop(`<div class="event" style="--t:${tileColor(s)}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span><em>${esc(e.choice ? '決定' : tileMark(s))}</em></header><h3>${esc(e.title)}</h3>${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.show ? playCard(e.show) : e.delta ? notesHtml(e.delta) : ''}${e.delta ? `<strong class="${e.delta > 0 ? 'up' : 'down'}">${signed(e.delta)}</strong>` : ''}${e.note ? `<p class="memo">${esc(e.note)}</p>` : ''}</div>`, ms);
     } else if (e.t === 'pay' || e.t === 'item') {
       this.cash(e.cash); (e.t === 'pay' ? sfx.gain : sfx.card)();
-      await this.pop(`<div class="event slim" style="--t:${e.t === 'pay' ? '#2f7f4f' : '#6b4796'}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span></header>${e.t === 'pay' ? `<p>${esc(e.text)}</p>${notesHtml(e.n)}<strong class="up">+${e.n}万円</strong>` : `<h3>${esc(ITEMS[e.item].name)}</h3><p>${esc(e.text)}</p>`}</div>`, ms);
+      await this.pop(`<div class="event slim" style="--t:${e.t === 'pay' ? '#2f7f4f' : '#6b4796'}"><header>${iconHtml(this.members[e.p].icon)}<span>${esc(p.name)}</span></header>${e.t === 'pay' ? `<p>${esc(e.text)}</p>${notesHtml(e.n)}<strong class="up">${signed(e.n)}</strong>` : `<h3>${esc(e.title)}</h3><p>${esc(e.text)}</p>`}</div>`, ms);
     } else if (e.t === 'duel') {
       const q = this.g.players[e.q]; const win = e.a > e.b;
       const side = (i, who, n, w) => `<div class="${w ? 'won' : ''}">${iconHtml(this.members[i].icon)}<b>${n}</b><span>${esc(who.name)}</span></div>`;
       setTimeout(() => { if (!this.dead) this.cash(e.cash); }, 1200);
       sfx.fanfare();
-      await this.pop(`<div class="event" style="--t:#c2571f"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="note">${esc((win ? p : q).name)}さんの勝ち！ ${e.n}万円もらう</p></div>`, ms);
+      await this.pop(`<div class="event" style="--t:#c2571f"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="memo">${esc((win ? p : q).name)}さんの勝ち！ ${usd(e.n)}もらう</p></div>`, ms);
+    } else if (e.t === 'bonus') {
+      if (e.got) { this.cash(e.cash); sfx.gain(); toast(`${p.name}さん ${e.frontier ? '開拓地' : 'ゴール後のルーレット'}で${e.n}。+${usd(e.got)}`); }
+      await wait(ms);
     } else if (e.t === 'turn' && e.skipped) { toast(`${p.name}さんは1回休み`); await wait(ms); } else await wait(ms);
     if (e.cash) this.cash(e.cash);
   }
@@ -147,8 +150,8 @@ export class GameView {
   chips() {
     $('.chips', this.root).innerHTML = this.g.players.map((p, i) => {
       const m = this.members[i];
-      const tag = p.goal ? `${p.goal}着` : p.skip ? '休み' : m.cpu ? 'CPU' : m.online ? '' : '切断中';
-      return `<button data-player="${i}" class="chip${i === this.active ? ' on' : ''}${m.online ? '' : ' off'}" style="--c:${COLORS[p.color]}"><span class="face">${iconHtml(m.icon)}</span><span class="nm">${esc(p.name)}${i === this.mine ? '<small>自分</small>' : ''}</span><b>${this.shown[i]}<small>万</small>${tag ? `<em>${tag}</em>` : ''}</b></button>`;
+      const tag = p.goal ? `${p.goal}着` : p.frontier ? '開拓地' : p.skip ? '休み' : m.cpu ? 'CPU' : m.online ? '' : '切断中';
+      return `<button data-player="${i}" class="chip${i === this.active ? ' on' : ''}${m.online ? '' : ' off'}" style="--c:${COLORS[p.color]}"><span class="face">${iconHtml(m.icon)}</span><span class="nm">${esc(p.name)}${i === this.mine ? '<small>自分</small>' : ''}</span><b>${usd(this.shown[i])}${tag ? `<em>${tag}</em>` : ''}</b></button>`;
     }).join('');
     const on = $('.chip.on', this.root); const strip = on?.parentElement;
     if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
@@ -160,13 +163,13 @@ export class GameView {
     const me = this.g.players[this.mine];
     const myTurn = !busy && !this.waiting && this.g.phase !== 'over' && this.g.turn === this.mine;
     el.classList.toggle('mine', myTurn);
-    const cards = me.items.map((id, k) => `<button data-item="${id}" data-k="${k}" class="ticket"${myTurn && this.g.phase === 'spin' && !ITEMS[id].passive ? '' : ' aria-disabled="true"'}>${esc(ITEMS[id].name)}</button>`).join('');
+    const cards = me.items.map((id, k) => `<button data-item="${id}" data-k="${k}" class="ticket"${myTurn && this.g.phase === 'spin' ? '' : ' aria-disabled="true"'}>${esc(ITEMS[id].name)}</button>`).join('');
     let main;
     if (this.g.phase === 'over' && !busy) main = '<button class="btn big" data-do="results">結果を見る</button>';
     else if (myTurn && this.g.phase === 'spin') main = `<button class="btn big red spin" data-do="spin">${me.boost ? 'まわす（2倍）' : 'ルーレットをまわす'}</button>`;
     else if (myTurn) main = '<button class="btn big yellow" data-do="choose">えらぶ</button>';
     else main = `<p class="turnof" style="--c:${COLORS[p.color]}">${iconHtml(this.members[this.g.players.indexOf(p)].icon)}<span>${esc(p.name)}さんの番${!busy && this.g.phase === 'choice' ? '<small>えらんでいます</small>' : ''}</span></p>`;
-    el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml()}</button><div class="act">${main}<div class="cards">${cards || '<span class="hint">カードはまだありません</span>'}</div><div class="time" hidden><i></i></div></div>`;
+    el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml()}</button><div class="act">${main}<div class="cards"><button class="ticket own" data-do="hand">手持ちを見る</button>${myTurn && this.g.phase === 'spin' && me.notes && me.cash >= RULES.noteGet ? '<button class="ticket repay" data-do="repay">手形を返す</button>' : ''}${cards}</div><div class="time" hidden><i></i></div></div>`;
     for (const d of el.querySelectorAll('.disc')) d.style.transform = `rotate(${this.angle}deg)`;
   }
 
@@ -197,6 +200,8 @@ export class GameView {
     const go = {
       spin: () => { if (this.g.phase === 'spin') this.act({ type: 'spin' }); else if (this.g.phase === 'choice' && this.g.turn === this.mine && !this.running) this.choice(); },
       choose: () => this.choice(),
+      hand: () => this.profile(this.mine),
+      repay: () => this.act({ type: 'repay' }),
       results: () => this.results(),
       chat: () => this.chat.open(true),
       mute: () => { toggleMute(); this.muteLabel(); },
@@ -215,21 +220,27 @@ export class GameView {
   async choice() {
     if (document.querySelector('dialog.turnonly') || !this.g.pending) return;
     const q = this.g.pending;
+    if (q.kind === 'gamble') {
+      const n = await this.mySheet({ title: q.title, body: `<p>${esc(q.text)}</p><div class="nums">${q.options.map((o) => `<button class="btn red" data-close="${o.id}">${o.name}</button>`).join('')}</div>` });
+      if (n) this.act({ type: 'choose', id: n });
+      return;
+    }
+    const cards = q.options.some((o) => o.job || o.house);
     const v = await this.mySheet({
       title: q.title,
-      body: `<p>${esc(q.text)}</p><div class="opts">${q.options.map((o) => `<button data-close="${esc(o.id)}">${o.player === undefined ? '' : iconHtml(this.members[o.player].icon)}<span><b>${esc(o.name)}</b><small>${esc(o.desc)}</small></span></button>`).join('')}</div><p class="have">いまの所持金 ${this.g.players[this.mine].cash}万円。足りない分は自動で借りる（100万円につき、ゴールで120万円返済）</p>`,
+      body: `<p>${esc(q.text)}</p><div class="opts${cards ? ' withcards' : ''}">${q.options.map((o) => `<button data-close="${esc(o.id)}">${o.job ? playCard({ kind: 'job', id: o.job, up: -1 }) : ''}${o.player === undefined ? '' : iconHtml(this.members[o.player].icon)}<span><b>${esc(o.name)}</b><small>${esc(o.desc)}</small></span></button>`).join('')}</div><p class="have">いまの所持金 ${usd(this.g.players[this.mine].cash)}</p>`,
     });
     if (v) this.act({ type: 'choose', id: v });
   }
 
   async item(id) {
     const it = ITEMS[id];
-    const can = !this.running && !this.waiting && this.g.turn === this.mine && this.g.phase === 'spin' && !it.passive;
+    const can = !this.running && !this.waiting && this.g.turn === this.mine && this.g.phase === 'spin';
     let body = `<p>${esc(it.desc)}</p>`;
     if (can && id === 'pick') body += `<div class="nums">${Array.from({ length: WHEEL }, (_, i) => `<button class="btn" data-close="${i + 1}">${i + 1}</button>`).join('')}</div>`;
-    else if (can && id === 'delay') body += `<div class="opts">${this.g.players.map((p, i) => (i === this.mine || p.goal || p.skip ? '' : `<button data-close="${i}">${iconHtml(this.members[i].icon)}<span><b>${esc(p.name)}さん</b></span></button>`)).join('')}</div>`;
+    else if (can && id === 'delay') body += `<div class="opts">${this.g.players.map((p, i) => (i === this.mine || isDone(p) || p.skip ? '' : `<button data-close="${i}">${iconHtml(this.members[i].icon)}<span><b>${esc(p.name)}さん</b></span></button>`)).join('')}</div>`;
     else if (can) body += '<button class="btn red wide" data-close="use">使う</button>';
-    else if (!it.passive) body += '<p class="have">自分の番で、ルーレットをまわす前に使えます。</p>';
+    else body += '<p class="have">自分の番で、ルーレットをまわす前に使えます。</p>';
     const v = await this.mySheet({ title: it.name, body });
     if (!v) return;
     this.act({ type: 'item', item: id, ...(id === 'pick' && { n: Number(v) }), ...(id === 'delay' && { target: Number(v) }) });
@@ -240,11 +251,15 @@ export class GameView {
   }
 
   profile(i) {
-    const p = this.g.players[i]; const job = findJob(p.job);
-    const rows = [['所持金', `${this.shown[i]}万円`], ['借金', p.loans ? `${p.loans}口（返済${p.loans * 120}万円）` : 'なし'], ['仕事', job ? `${job.name}${job.spin ? '' : `・給料${job.salary}万円`}` : 'アルバイト'],
-      ['暮らし', HOMES.find((h) => h.id === p.home)?.name ?? 'まだ'], ['住まい', HOUSES.find((h) => h.id === p.house)?.name ?? 'まだ'],
-      ['家族', [p.kids && `子ども${p.kids}人`, p.kittens && `子猫${p.kittens}匹`].filter(Boolean).join('、') || 'まだ'], ['思い出', `${p.memories}つ`], ['カード', `${p.items.length}枚`]];
-    sheet({ title: `${p.name}さん`, body: `<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => this.board.focus(p.pos) });
+    const p = this.g.players[i];
+    const hand = [
+      ...(p.job ? [playCard({ kind: 'job', ...p.job })] : []), ...p.houses.map((id) => playCard({ kind: 'house', id })),
+      ...p.treasures.map((id) => playCard({ kind: 'treasure', id })), ...p.items.map((id) => playCard({ kind: 'item', id })),
+    ];
+    const rows = [['所持金', usd(this.shown[i])], ['約束手形', p.notes ? `${p.notes}枚（決算日に${usd(p.notes * RULES.noteDue)}返済）` : 'なし'], ['職業', jobOf(p)?.name ?? 'なし（日雇い）'],
+      ['同乗者', riders(p) ? [p.married && '結婚相手', p.kids && `子ども${p.kids}人`, p.pets && `犬${p.pets}匹`].filter(Boolean).join('、') : 'なし'],
+      ['株券', `${p.shares}枚`], ['保険証券', p.insurance.map((x) => INSURANCE[x].name).join('、') || 'なし']];
+    sheet({ title: i === this.mine ? '手持ち' : `${p.name}さんの手持ち`, body: `${hand.length ? `<div class="hand">${hand.join('')}</div>` : ''}<dl class="info">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`, setup: () => this.board.focus(p.pos) });
   }
 
   results() {
@@ -253,7 +268,7 @@ export class GameView {
     const r = this.g.result; const isHost = this.host === this.you;
     sheet({
       title: `${this.g.players[r[0].p].name}さんの優勝！`,
-      body: `<ol class="rank">${r.map((x) => { const p = this.g.players[x.p]; return `<li style="--c:${COLORS[p.color]}"><details${x.rank === 1 || x.p === this.mine ? ' open' : ''}><summary><b>${x.rank}</b>${iconHtml(this.members[x.p].icon)}<span>${esc(p.name)}</span><strong>${x.total}<small>万円</small></strong></summary><dl class="info">${x.lines.map(([a, n]) => `<dt>${esc(a)}</dt><dd>${n}万円</dd>`).join('')}</dl></details></li>`; }).join('')}</ol>
+      body: `<ol class="rank">${r.map((x) => { const p = this.g.players[x.p]; return `<li style="--c:${COLORS[p.color]}"><details${x.rank === 1 || x.p === this.mine ? ' open' : ''}><summary><b>${x.rank}</b>${iconHtml(this.members[x.p].icon)}<span>${esc(p.name)}</span><strong>${usd(x.total)}</strong></summary><dl class="info">${x.lines.map(([a, n]) => `<dt>${esc(a)}</dt><dd>${usd(n)}</dd>`).join('')}</dl></details></li>`; }).join('')}</ol>
         <div class="row"><button class="btn ghost" data-close="quit">部屋を出る</button>${isHost ? '<button class="btn red" data-close="again">同じ部屋でもう一度</button>' : ''}</div>${isHost ? '' : '<p class="have">部屋主が「もう一度」を押すと、同じ部屋で続けて遊べます。</p>'}`,
       setup: (d) => d.classList.add('result', 'turnonly'),
     }).then((v) => { if (v === 'quit') this.leave(); if (v === 'again') this.send({ type: 'again' }); });
