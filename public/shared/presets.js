@@ -1,4 +1,5 @@
 import { cleanMap } from './map.js';
+import { CENTURY, WORLD } from './long-maps.js';
 
 // はじめから入っているマップ。「旧」の2つは万円表記で書かれていて、cleanMap() がドルに読みかえる。
 // 自作マップも同じ形のデータで、map.js の cleanMap() で検査してから使う。
@@ -229,4 +230,4 @@ const SHORT = {
   ],
 };
 
-export const PRESETS = [TEMPLATE, SHORT, STANDARD].map(cleanMap);
+export const PRESETS = [TEMPLATE, SHORT, STANDARD, WORLD, CENTURY].map(cleanMap);

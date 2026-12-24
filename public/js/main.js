@@ -236,7 +236,7 @@ async function stampAdmin() {
   show('stamps', `<main class="page"><header class="bar"><button class="btn ghost small" id="s-back">もどる</button><h1>スタンプの管理</h1></header>
     <section class="box"><h2>スタンプを追加</h2><form id="s-form"><label>言葉（12文字まで）<input id="s-label" maxlength="12" required></label><p class="lab">絵</p><div id="s-icon"></div><button class="btn red wide">追加する</button></form><p class="have">追加するとすぐに、遊んでいる全員が使えるようになります。</p></section>
     <h2>いまのスタンプ</h2><div id="s-list" class="stamplist"></div></main>`);
-  const draw = () => { $('#s-list').innerHTML = list.map((s) => `<div class="${s.active ? '' : 'off'}">${stampHtml(s)}<button class="btn small ghost" data-id="${esc(s.id)}" data-on="${s.active ? '' : '1'}">${s.active ? '停止する' : 'また使う'}</button></div>`).join(''); };
+  const draw = () => { $('#s-list').innerHTML = list.map((s) => `<div class="${s.active ? '' : 'off'}">${stampHtml(s)}<button class="btn small ghost" data-id="${esc(s.id)}" data-on="${s.active ? '' : '1'}">${s.active ? '停止する' : 'また使う'}</button><button class="btn small ghost del" data-del="${esc(s.id)}" aria-label="${esc(s.label)}を削除">削除</button></div>`).join('') || '<p class="have">スタンプはありません</p>'; };
   const pick = iconPicker($('#s-icon'), null, { size: 256, max: 145 * 1024 });
   draw();
   $('#s-back').onclick = home;
@@ -244,7 +244,16 @@ async function stampAdmin() {
     e.preventDefault();
     attempt(async () => { list = await backend.addStamp({ label: $('#s-label').value, icon: pick.value() }); $('#s-label').value = ''; draw(); toast('追加しました'); }, $('#s-form .btn:last-child'));
   };
-  $('#s-list').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) attempt(async () => { list = await backend.setStamp(b.dataset.id, !!b.dataset.on); draw(); }, b); };
+  $('#s-list').onclick = async (e) => {
+    const x = e.target.closest('[data-del]');
+    if (x) {
+      const s = list.find((v) => v.id === x.dataset.del);
+      if (await confirmBox('スタンプを削除', `「${s.label}」を削除します。元には戻せません。あとでまた使うかもしれないときは「停止する」を選んでください。`, '削除する')) attempt(async () => { list = await backend.deleteStamp(s.id); draw(); toast('削除しました'); }, x);
+      return;
+    }
+    const b = e.target.closest('[data-id]');
+    if (b) attempt(async () => { list = await backend.setStamp(b.dataset.id, !!b.dataset.on); draw(); }, b);
+  };
 }
 
 attempt(async () => { user = await backend.me(); return true; }).then((ok) => {

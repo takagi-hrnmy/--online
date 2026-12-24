@@ -26,8 +26,12 @@ export function tileMark(s) {
 const LAND = {
   dawn: { land: '#a9bd78', dot: '#8ea65f', leaf: '#6f8f45' },
   noon: { land: '#8fb07c', dot: '#759a66', leaf: '#3f7048' },
-  dusk: { land: '#dcc592', dot: '#c7ab72', leaf: '#5d8a4c' },
+  dusk: { land: '#dcc592', dot: '#c7ab72', leaf: '#5d8a4c', water: ['#4c8ea3', '#83b7c0'] },
   night: { land: '#7fa08c', dot: '#678a77', leaf: '#2f5f4b' },
+  snow: { land: '#dce5e8', dot: '#bccdd4', leaf: '#4f7a72' },
+  desert: { land: '#dfae6c', dot: '#c68f4c', leaf: '#5f8648' },
+  island: { land: '#a9c667', dot: '#8bab4b', leaf: '#3f8a4a', water: ['#2f9fa8', '#8fd6d2'] },
+  old: { land: '#cdbb8a', dot: '#b19d69', leaf: '#b4522c' },
 };
 const shade = (c, k) => { // k<0で暗く、k>0で明るく
   const n = parseInt(c.slice(1), 16);
@@ -53,6 +57,19 @@ const peak = (x, y, w, h, c) => `<path d="M${x + w / 2} ${y}l${w * 0.42} 6h-${w 
 const light = (x, y) => `<path d="M${x + 8} ${y}l30 7-32-1z" fill="#1d130c" opacity=".22"/><path d="M${x - 9} ${y}l3-44H${x + 6}l3 44z" fill="#fbf6ea"/><path d="M${x + 1} ${y}v-44h5l3 44z" fill="#d8ccb2"/><path d="M${x - 8} ${y - 14}l.8-11h14.4l.8 11z" fill="#a8281f"/><path d="M${x - 5} ${y - 44}v-8H${x + 5}v8z" fill="#e9b41c"/><path d="M${x - 8} ${y - 52}L${x} ${y - 60}l8 8z" fill="#a8281f"/>`;
 const yacht = (x, y) => `<path d="M${x - 15} ${y}h32l-6 8H${x - 9}z" fill="#fbf6ea"/><path d="M${x} ${y - 2}v-27l17 25z" fill="#fbf6ea"/><path d="M${x - 2} ${y - 2}v-22l-12 21z" fill="#a8281f"/>`;
 
+const snowPine = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 2l22 3-8-7z" fill="#1d130c" opacity=".16"/><path d="M-1.6 2v-6h3.2v6z" fill="#5b3b24"/><path d="M0-32 10-3h-20z" fill="${c}"/><path d="M0-32 5-18-1-20-5-17zM-7-11-10-3h7l4-3zM7-11l3 8H5z" fill="#fbfdfd"/></g>`;
+const palm = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M2 1l24 4-22-1z" fill="#1d130c" opacity=".22"/><path d="M-2 1q-1-18 5-31l3 1q-5 14-4 30z" fill="#8a6239"/><g fill="${c}"><path d="M4-30q-10-9-19 1 11-3 19 2zM4-30q9-11 20-2-11-2-20 5z"/><path d="M4-30q-13-1-15 12 6-9 16-10zM4-30q13 0 13 13-5-9-14-11z" fill="${shade(c, -0.2)}"/><path d="M4-30q-3-12-13-12 8 5 11 13zM4-30q2-12 13-13-8 6-10 14z" fill="${shade(c, 0.2)}"/></g><circle cx="3" cy="-28" r="2" fill="#6d4322"/><circle cx="7" cy="-28" r="2" fill="#6d4322"/></g>`;
+const cactus = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})" stroke-linecap="round" fill="none"><path d="M2 2h20" stroke="#1d130c" stroke-opacity=".2" stroke-width="5"/><path d="M0 0v-27M0-10h-9v-8M0-14h9v-9" stroke="${c}" stroke-width="7"/><path d="M-1.5-1v-26" stroke="${shade(c, 0.35)}" stroke-width="1.6"/></g>`;
+const snowman = (x, y) => `<ellipse cx="${x + 7}" cy="${y}" rx="17" ry="5" fill="#1d130c" opacity=".16"/><g fill="#fff" stroke="#b8c8cf" stroke-width="1.2"><circle cx="${x}" cy="${y - 9}" r="11"/><circle cx="${x}" cy="${y - 25}" r="8"/></g><path d="M${x - 8} ${y - 19}q8 5 16 0v4q-8 4-16 0z" fill="#a8281f"/><path d="M${x - 8} ${y - 31}h16v-2.5h-3v-8H${x - 5}v8h-3z" fill="#2a1c12"/><circle cx="${x - 3}" cy="${y - 27}" r="1.2"/><circle cx="${x + 3}" cy="${y - 27}" r="1.2"/>`;
+const igloo = (x, y) => `<path d="M${x + 20} ${y}l26 5h-40z" fill="#1d130c" opacity=".16"/><path d="M${x - 26} ${y}a26 25 0 0 1 52 0z" fill="#fbfdfd" stroke="#b8c8cf" stroke-width="1.4"/><path d="M${x - 24} ${y - 9}h48M${x - 18} ${y - 17}h36M${x} ${y - 25}v8M${x - 13} ${y - 17}v8M${x + 13} ${y - 17}v8" stroke="#b8c8cf" stroke-width="1.2"/><path d="M${x - 9} ${y}v-6a9 9 0 0 1 18 0v6z" fill="#44606b"/>`;
+const pyramid = (x, y, w, h) => `<path d="M${x + w * 0.1} ${y}l${w * 0.75} 7H${x - w / 3}z" fill="#1d130c" opacity=".2"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${w / 2} ${h}z" fill="#a8763a"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${w * 0.13} ${h}z" fill="#f0cf90"/><path d="M${x - w * 0.36} ${y - h * 0.27}h${w * 0.46}M${x - w * 0.23} ${y - h * 0.53}h${w * 0.29}" stroke="#c59852" stroke-width="1.3"/>`;
+const oasis = (x, y, l) => `<ellipse cx="${x}" cy="${y - 5}" rx="34" ry="13" fill="#7f9b52"/><ellipse cx="${x}" cy="${y - 5}" rx="25" ry="8" fill="#4c9fb0"/><path d="M${x - 12} ${y - 6}q6-4 12 0t12 0" fill="none" stroke="#c4e4e8" stroke-width="1.4"/>${palm(x - 25, y - 6, l.leaf, 1)}${palm(x + 22, y - 9, l.leaf, 0.85)}`;
+const tent = (x, y) => `<path d="M${x + 16} ${y}l26 5H${x - 6}z" fill="#1d130c" opacity=".2"/><path d="M${x - 24} ${y}L${x - 3} ${y - 28}l27 28z" fill="#a8281f"/><path d="M${x - 24} ${y}L${x - 3} ${y - 28} ${x + 5} ${y}z" fill="#f1e4c8"/><path d="M${x - 14} ${y}l10-17 3 17z" fill="#4a2c1a"/>`;
+const hut = (x, y) => `<path d="M${x + 14} ${y}l26 5H${x - 8}z" fill="#1d130c" opacity=".2"/><path d="M${x - 14} ${y}v-15h30v15z" fill="#c99a5a"/><path d="M${x - 4} ${y}v-11h9v11z" fill="#4a2c1a"/><path d="M${x - 23} ${y - 12}L${x + 1} ${y - 36}l24 24z" fill="#a9762f"/><path d="M${x - 23} ${y - 12}L${x + 1} ${y - 36} ${x + 5} ${y - 12}z" fill="#d9aa57"/>`;
+const volcano = (x, y) => `<path d="M${x + 10} ${y}l58 7H${x - 20}z" fill="#1d130c" opacity=".18"/><path d="M${x - 46} ${y}l30-52h22l38 52z" fill="#6b5a45"/><path d="M${x - 46} ${y}l30-52h10l-4 52z" fill="#94805f"/><path d="M${x - 16} ${y - 52}h22l3 5-4 12-5-7-5 13-5-12-6 4-3-9z" fill="#d2502a"/><path d="M${x - 6} ${y - 56}q-9-8 0-13t13-10q8 9-1 14t-6 9z" fill="#fbf6ea" opacity=".85"/>`;
+const pagoda = (x, y) => { let s = `<path d="M${x + 14} ${y}l36 7H${x - 10}z" fill="#1d130c" opacity=".2"/>`; for (let i = 0; i < 4; i += 1) { const b = y - i * 17; const w = 40 - i * 6; s += `<path d="M${x - w / 2 + 5} ${b}v-10h${w - 10}v10z" fill="#f1e4c8"/><path d="M${x - w / 2 + 9} ${b}v-10M${x + w / 2 - 9} ${b}v-10" stroke="#a8281f" stroke-width="2"/><path d="M${x - w / 2 - 6} ${b - 8}q6-1 11-9h${w - 10}q5 8 11 9z" fill="#3d4a50"/><path d="M${x - w / 2 - 6} ${b - 8}q6-1 11-9h${(w - 10) / 2}v9z" fill="#5c6c73"/>`; } return `${s}<path d="M${x - 1} ${y - 66}h2v-16h-2z" fill="#c79a3a"/>`; };
+const torii = (x, y) => `<path d="M${x - 14} ${y}l44 6-6-6z" fill="#1d130c" opacity=".2"/><path d="M${x - 17} ${y}l2-34h5l-1 34zM${x + 11} ${y}l-1-34h5l2 34z" fill="#c23b22"/><path d="M${x - 19} ${y - 24}h38v4h-38z" fill="#c23b22"/><path d="M${x - 27} ${y - 41}q27 6 54 0l-3 9H${x - 24}z" fill="#c23b22"/><path d="M${x - 27} ${y - 41}q27 6 54 0l-1 3q-26 6-52 0z" fill="#2a1c12"/>`;
+
 // 風景ごとの模型。[絵の中での位置x, y, 占める半径, 絵]。空いている場所を探して置く
 const boat = () => yacht(0, 0);
 const MODELS = {
@@ -69,7 +86,21 @@ const MODELS = {
     [200, 84, 44, () => `${peak(226, 92, 84, 66, '#7c8a86')}${peak(182, 96, 74, 50, '#8d9a94')}`], [330, 88, 32, () => `${peak(330, 96, 86, 62, '#7c8a86')}`], [54, 92, 26, () => house(36, 98, '#c79b62', '#5b3b24', 30)],
     [100, 92, 14, (l) => pine(100, 96, l.leaf, 1)], [274, 92, 10, (l) => pine(274, 102, l.leaf, 0.9)], [384, 104, 12, (l) => pine(382, 108, l.leaf, 0.9)],
   ],
+  snow: [[0, 0, 40, () => `${peak(18, 8, 78, 60, '#8fa3ab')}${peak(-22, 8, 60, 42, '#a4b5bb')}`], [0, 0, 26, () => igloo(0, 8)], [0, 0, 24, () => house(-18, 8, '#b98352', '#eef4f5', 28)], [0, 0, 15, () => snowman(0, 8)]],
+  desert: [[0, 0, 42, () => `${pyramid(16, 6, 62, 48)}${pyramid(-24, 8, 40, 30)}`], [0, 0, 34, (l) => oasis(0, 8, l)], [0, 0, 24, () => tent(0, 8)], [0, 0, 14, (l) => cactus(0, 8, l.leaf, 1)]],
+  island: [[0, 0, 46, () => volcano(0, 8)], [0, 0, 22, () => hut(0, 8)], [0, 0, 22, boat], [0, 0, 18, boat], [0, 0, 20, (l) => `${palm(-8, 6, l.leaf, 1)}${palm(9, 8, l.leaf, 1.1)}`]],
+  old: [[0, 0, 26, () => pagoda(0, 8)], [0, 0, 24, () => torii(0, 8)], [0, 0, 26, () => house(-18, 8, '#efe3c4', '#3d4a50', 34)], [0, 0, 14, () => ball(0, 8, '#c98a9a', 11)]],
 };
+// 風景ごとの木。r は大きさのめやす
+const TREES = {
+  noon: (x, y, l, r, n) => (n < 0.3 ? pine(x, y, l.leaf, r / 9) : ball(x, y, l.leaf, r)),
+  night: (x, y, l, r) => pine(x, y, l.leaf, r / 9),
+  snow: (x, y, l, r) => snowPine(x, y, l.leaf, r / 9),
+  desert: (x, y, l, r, n) => (n < 0.55 ? cactus(x, y, l.leaf, r / 14) : `<path d="M${x - r} ${y}l${r * 0.7} ${-r * 0.9} ${r * 0.9} ${r * 0.2} ${r * 0.5} ${r * 0.7}z" fill="#a8763a"/><path d="M${x - r} ${y}l${r * 0.7} ${-r * 0.9} ${r * 0.3} ${r * 0.9}z" fill="#c99a5a"/>`),
+  island: (x, y, l, r, n) => (n < 0.7 ? palm(x, y, l.leaf, r / 12) : ball(x, y, l.leaf, r * 0.8)),
+  old: (x, y, l, r, n) => ball(x, y, n < 0.45 ? l.leaf : n < 0.75 ? '#d08a2e' : '#6f8f45', r),
+};
+const tree = (scene, x, y, l, r, n) => (TREES[scene] ?? ((a, b) => ball(a, b, l.leaf, r)))(x, y, l, r, n);
 
 // 全角12文字までの題名を1〜2行に分ける
 function lines(t) {
@@ -128,8 +159,8 @@ export function boardSvg(board) {
     zone.push(z); far.push(Math.sqrt(best));
   }
   const cellOf = (x, y) => (Math.floor(y / CELL) + PAD) * nx + Math.floor(x / CELL) + PAD;
-  // 海辺の風景では、道から離れたところを海にする
-  const sea = zone.map((z, i) => zones[z].scene === 'dusk' && far[i] > 122);
+  // 海辺と南の島では、道から離れたところを海にする
+  const sea = zone.map((z, i) => LAND[zones[z].scene].water && far[i] > 122);
   const seen = new Set();
   sea.forEach((on, i) => { // 小さな水たまりは消す
     if (!on || seen.has(i)) return;
@@ -190,7 +221,7 @@ export function boardSvg(board) {
       if (water || sea[cellOf(x, y + 30)] || !free(x - r - 6, y - r * 2 - 12, x + r + 12, y + 8)) continue;
       taken.push([x - r - 6, y - r * 2 - 12, x + r + 12, y + 8]);
       const X = Math.round(x); const Y = Math.round(y);
-      art.push([y, z.scene === 'night' || (z.scene === 'noon' && rnd() < 0.3) ? pine(X, Y, L.leaf, (r / 9).toFixed(2)) : ball(X, Y, L.leaf, Math.round(r))]);
+      art.push([y, tree(z.scene, X, Y, L, Math.round(r), rnd())]);
     }
   });
   art.sort((a, b) => a[0] - b[0]);
@@ -202,10 +233,11 @@ export function boardSvg(board) {
     const d = i ? outline(zone.map((v) => v >= i), nx, ny) : `M0 0H${width}V${height}H0z`;
     ground += `<path d="${d}" fill="${L.land}"${i ? ' stroke="#fbf3df" stroke-opacity=".55" stroke-width="5"' : ''}/><path d="${d}" fill="url(#g${i})"/>`;
   });
-  const shore = outline(sea, nx, ny);
-  if (shore) {
+  if (sea.some(Boolean)) {
+    const shore = outline(sea, nx, ny);
+    const waters = ['dusk', 'island'].map((k) => { const d = outline(sea.map((on, i) => on && zones[zone[i]].scene === k), nx, ny); const [c, line] = LAND[k].water; return d && `<path d="${d}" fill="${c}" stroke="${line}" stroke-width="5"/>`; }).join('');
     ground += `<pattern id="wave" width="120" height="64" patternUnits="userSpaceOnUse"><path d="M12 18q8-6 16 0t16 0M70 48q8-6 16 0t16 0" fill="none" stroke="#a9cfd6" stroke-width="2.2" stroke-linecap="round"/></pattern>
-      <path d="${shore}" fill="#f3e6c4" stroke="#f3e6c4" stroke-width="30" stroke-linejoin="round"/><path d="${shore}" fill="#4c8ea3" stroke="#83b7c0" stroke-width="5"/><path d="${shore}" fill="url(#wave)"/>`;
+      <path d="${shore}" fill="#f3e6c4" stroke="#f3e6c4" stroke-width="30" stroke-linejoin="round"/>${waters}<path d="${shore}" fill="url(#wave)"/>`;
   }
 
   const d = roads.map((r) => `M${r.pts.map((p) => p.join(' ')).join('L')}`).join('');
@@ -406,6 +438,49 @@ export class BoardView {
       el.style.zIndex = Math.round(s.y) + row * 10 + (i === this.active ? 40 : 0);
       el.classList.toggle('small', n > 2);
     });
+  }
+
+  // コマから小さな吹き出しを出す。コマが画面の外にいるときは、いる方向のふちにアイコンつきで出す
+  say(i, icon, html, ms) {
+    const stage = this.el.parentElement;
+    this.talk ??= new Map();
+    this.talk.get(i)?.remove();
+    const b = document.createElement('div');
+    b.className = 'say-pop'; b.style.setProperty('--c', getComputedStyle(this.pieces[i]).getPropertyValue('--c'));
+    b.setAttribute('aria-hidden', 'true');
+    b.innerHTML = `<span class="from">${icon}</span><div class="words">${html}</div><s></s>`;
+    stage.append(b);
+    this.talk.set(i, b);
+    setTimeout(() => { b.remove(); if (this.talk.get(i) === b) this.talk.delete(i); }, ms);
+    if (!this.talking) { this.talking = true; this.placeTalk(); }
+  }
+
+  placeTalk() {
+    if (!this.talk.size || !this.el.isConnected) { this.talking = false; return; }
+    const stage = this.el.parentElement; const box = stage.getBoundingClientRect();
+    const busy = !!stage.querySelector('.spinbox:not([hidden]),.cardbox:not([hidden])'); // ルーレットやカードの表示中は上に寄せる
+    const put = [];
+    for (const [i, b] of this.talk) {
+      const p = this.pieces[i]?.querySelector('i').getBoundingClientRect();
+      if (!p) continue;
+      const w = b.offsetWidth; const h = b.offsetHeight;
+      const px = p.left + p.width / 2 - box.left; const top = p.top - box.top;
+      const away = busy || px < 0 || px > box.width || top + p.height < 0 || top > box.height;
+      const x = Math.max(6, Math.min(box.width - w - 6, px - w / 2));
+      let y = busy ? 8 : Math.max(6, Math.min(box.height - h - 66, top - h - 9 - (i === this.active ? 24 * Math.min(1, p.width / 40) : 0)));
+      let moved = false;
+      for (let n = 0; n < 8; n += 1) { // 重なるときは縦にずらす
+        const hit = put.find((q) => x < q.x + q.w + 4 && x + w + 4 > q.x && y < q.y + q.h + 4 && y + h + 4 > q.y);
+        if (!hit) break;
+        moved = true;
+        y = !busy && hit.y - h - 6 >= 6 ? hit.y - h - 6 : hit.y + hit.h + 6;
+      }
+      put.push({ x, y, w, h });
+      b.classList.toggle('away', away || moved); // だれの言葉か分かりにくいときは、アイコンを添える
+      b.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      b.style.setProperty('--tail', `${Math.max(12, Math.min(w - 12, px - x))}px`);
+    }
+    requestAnimationFrame(() => this.placeTalk());
   }
 
   setActive(i) { this.active = i; this.pieces.forEach((el, k) => el.classList.toggle('active', k === i)); this.arrange(); }

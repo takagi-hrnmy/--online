@@ -13,6 +13,8 @@ export class Chat {
       <div class="log" aria-live="polite"></div><div class="tray" aria-label="スタンプ"></div>
       <form class="say"><input id="chat-text" maxlength="80" placeholder="メッセージ" autocomplete="off" aria-label="メッセージ" enterkeyhint="send"><button class="btn small">送る</button></form>`;
     this.log = $('.log', this.el);
+    // 削除されたスタンプの画像は、もう読み込めない
+    this.log.addEventListener('error', (e) => { const s = e.target.closest?.('.stamp'); if (s) s.outerHTML = '<p>（削除されたスタンプ）</p>'; }, true);
     $('form', this.el).onsubmit = (e) => {
       e.preventDefault();
       const i = $('input', this.el);
@@ -55,8 +57,10 @@ export class Chat {
     while (this.log.children.length > 120) this.log.firstChild.remove();
     this.bottom();
     if (l.from !== this.me) sfx.chat();
+    const said = this.onSay?.(l); // 対戦中は、コマから吹き出しを出す
     if (this.visible) return;
     if (l.from !== this.me) { this.unread += 1; this.badge(); }
+    if (said) return;
     const b = document.createElement('div');
     b.className = 'bubble'; b.innerHTML = this.row({ ...l, from: null });
     $('#bubbles').append(b);

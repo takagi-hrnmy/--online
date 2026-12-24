@@ -177,6 +177,11 @@ test('チャットとスタンプが全員に届き、管理者が足したス�
     await post(srv, 'admin/stamps/active', { id: stamp.id, active: false }, a.cookie);
     const no = await b.ask({ type: 'stamp', id: stamp.id }, (m) => m.type === 'error');
     assert.match(no.text, /使えなく/);
+    assert.equal((await post(srv, 'admin/stamps/delete', { id: stamp.id }, b.cookie)).status, 403);
+    const gone = b.wait((m) => m.type === 'stamps');
+    const left = await (await post(srv, 'admin/stamps/delete', { id: stamp.id }, a.cookie)).json();
+    assert.ok(!left.stamps.some((s) => s.id === stamp.id));
+    assert.ok(!(await gone).list.some((s) => s.id === stamp.id));
     const b2 = new Client(srv.port, b.cookie);
     assert.equal((await b2.wait((m) => m.type === 'chatlog')).list.length, 2);
   } finally { srv.close(); }

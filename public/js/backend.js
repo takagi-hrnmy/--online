@@ -25,6 +25,7 @@ export class OnlineBackend {
   adminStamps() { return call('admin/stamps').then((r) => r.stamps); }
   addStamp(v) { return call('admin/stamps', v).then((r) => r.stamps); }
   setStamp(id, active) { return call('admin/stamps/active', { id, active }).then((r) => r.stamps); }
+  deleteStamp(id) { return call('admin/stamps/delete', { id }).then((r) => r.stamps); }
 
   connect(onMessage, onStatus) {
     this.onMessage = onMessage; this.onStatus = onStatus;
@@ -95,6 +96,7 @@ export class LocalBackend {
     return this.pushStamps();
   }
   async setStamp(id, active) { this.data.stamps = this.data.stamps.map((s) => (s.id === id ? { ...s, active } : s)); return this.pushStamps(); }
+  async deleteStamp(id) { this.data.stamps = this.data.stamps.filter((s) => s.id !== id); return this.pushStamps(); }
 
   connect(onMessage, onStatus) {
     this.onMessage = onMessage;

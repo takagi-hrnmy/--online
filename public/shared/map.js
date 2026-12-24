@@ -10,7 +10,7 @@ import { layTrack } from './track.js';
 //   分かれ道 { kind:'fork', scene, title, text, a:{name,desc,fee,spaces}, b:{...} }
 // スタート・ゴール・分岐点は自動で置かれるので、データには含めない。
 
-export const SCENES = { dawn: '学校の町', noon: '都会', dusk: '海辺', night: '高原' };
+export const SCENES = { dawn: '学校の町', noon: '都会', dusk: '海辺', night: '高原', snow: '雪国', desert: '砂漠', island: '南の島', old: '古都' };
 
 // amount: 編集できる数値の範囲。stop: 通りすぎずに必ず止まる。pass: 通りすぎるだけでも効果がある。
 export const TYPES = {

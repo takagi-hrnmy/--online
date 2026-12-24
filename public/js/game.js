@@ -2,7 +2,7 @@
 import { eventMs, isDone, jobOf, riders, WHEEL } from '../shared/engine.js';
 import { INSURANCE, ITEMS, RULES, usd } from '../shared/catalog.js';
 import { BoardView, signed, tileColor, tileMark } from './boardview.js';
-import { COLORS, esc, iconHtml, notesHtml, playCard, wheelHtml } from './icons.js';
+import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml, wheelHtml } from './icons.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { isMuted, sfx, toggleMute } from './sfx.js';
 
@@ -31,11 +31,19 @@ export class GameView {
     this.onSize = () => { if (!this.running) this.board.focus(this.g.players[this.g.turn].pos, true); };
     addEventListener('resize', this.onSize);
     this.muteLabel();
+    chat.onSay = (l) => this.say(l);
     chat.badge();
     requestAnimationFrame(() => { if (!this.dead) this.settle(); });
   }
 
-  destroy() { this.dead = true; clearInterval(this.clock); removeEventListener('resize', this.onSize); this.root.onclick = null; this.closeChoice(); }
+  destroy() { this.dead = true; this.chat.onSay = null; clearInterval(this.clock); removeEventListener('resize', this.onSize); this.root.onclick = null; this.closeChoice(); }
+
+  say(l) {
+    const i = this.g.players.findIndex((p) => p.id === l.from);
+    if (i < 0 || this.dead) return false;
+    this.board.say(i, iconHtml(this.members[i].icon), l.stamp ? stampHtml(l.stamp) : `<p>${esc(l.text)}</p>`, l.stamp ? 3500 : 3000 + [...l.text].length * 60);
+    return true;
+  }
 
   apply(msg) {
     this.g = msg.game; this.members = msg.members; this.host = msg.host; this.you = msg.you;

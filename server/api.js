@@ -159,6 +159,12 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onL
       onStamps();
       return { body: { stamps: store.stamps(true) } };
     },
+    'POST /api/admin/stamps/delete': async (req) => {
+      const b = await readJson(req);
+      store.deleteStamp(String(b.id));
+      onStamps();
+      return { body: { stamps: store.stamps(true) } };
+    },
   };
 
   return async (req, path) => {

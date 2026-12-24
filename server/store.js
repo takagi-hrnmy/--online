@@ -30,8 +30,9 @@ export class Store {
         id TEXT PRIMARY KEY, label TEXT NOT NULL, icon TEXT, image BLOB, image_type TEXT,
         active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
     `);
-    if (!this.one('SELECT 1 AS y FROM stamps')) {
-      FIRST_STAMPS.forEach((s, i) => this.run('INSERT INTO stamps (id, label, icon, created) VALUES (?, ?, ?, ?)', s.id, s.label, JSON.stringify(s.icon), i));
+    if (this.one('PRAGMA user_version').user_version < 1) { // はじめのスタンプは1度だけ入れる。消したものが起動のたびに戻らないようにするため
+      this.db.exec('PRAGMA user_version = 1');
+      FIRST_STAMPS.forEach((s, i) => this.run('INSERT OR IGNORE INTO stamps (id, label, icon, created) VALUES (?, ?, ?, ?)', s.id, s.label, JSON.stringify(s.icon), i));
     }
     for (const s of FIRST_STAMPS) this.run('UPDATE stamps SET label = ?, icon = ? WHERE id = ?', s.label, JSON.stringify(s.icon), s.id);
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
@@ -115,6 +116,7 @@ export class Store {
       randomBytes(8).toString('hex'), label, image ? null : JSON.stringify(cleanFace(icon)), image?.body ?? null, image?.type ?? null, Date.now());
   }
   setStamp(id, active) { this.run('UPDATE stamps SET active = ? WHERE id = ?', active ? 1 : 0, id); }
+  deleteStamp(id) { this.run('DELETE FROM stamps WHERE id = ?', id); }
   stampImage(id) { return this.one('SELECT image AS photo, image_type AS photo_type FROM stamps WHERE id = ? AND image IS NOT NULL', id); }
 
   deleteMap(user, id) { this.run('DELETE FROM maps WHERE user = ? AND id = ?', user, id); }
