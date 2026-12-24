@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { startServer } from '../server.js';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import { githubFiles } from '../server/vault.js';
 import { autoAction } from '../public/shared/engine.js';
 import { PRESETS } from '../public/shared/presets.js';
 
@@ -202,4 +205,79 @@ test('管理者ログインは、決めたIDとパスワードでだけ通る', 
   const none = await startServer({});
   try { const c = await signUp(none, 'C'); assert.equal((await post(none, 'admin/login', { login: '', password: '' }, c.cookie)).status, 400); } finally { none.close(); }
   await assert.rejects(startServer({ admins: ['boss_1'], adminPassword: 'short' }));
+});
+
+// GitHubのContents APIの代わり
+async function fakeGitHub() {
+  const files = new Map(); const hub = { files, down: false, writes: 0 };
+  const srv = createServer(async (req, res) => {
+    const end = (status, body = {}) => res.writeHead(status).end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    let text = ''; for await (const c of req) text += c;
+    if (hub.down) return end(500);
+    if (req.headers.authorization !== 'Bearer kagi') return end(404);
+    const path = req.url.replace('/repos/a/b', '').replace(/^\/contents\/?/, '');
+    const sha = (b) => createHash('sha1').update(b).digest('hex');
+    if (req.method === 'GET') {
+      if (files.has(path)) return end(200, files.get(path));
+      if (req.url === '/repos/a/b') return end(200);
+      const under = [...files].filter(([k]) => k.startsWith(path && `${path}/`)).map(([k, v]) => ({ path: k, sha: sha(v) }));
+      return under.length ? end(200, under) : end(404);
+    }
+    const b = JSON.parse(text);
+    if (files.has(path) && b.sha !== sha(files.get(path))) return end(409);
+    hub.writes += 1;
+    if (req.method === 'PUT') files.set(path, Buffer.from(b.content, 'base64')); else files.delete(path);
+    return end(200);
+  });
+  await new Promise((r) => { srv.listen(0, r); });
+  hub.open = (token = 'kagi') => githubFiles({ repo: 'a/b', token, api: `http://localhost:${srv.address().port}` });
+  hub.close = () => { srv.closeAllConnections(); srv.close(); };
+  return hub;
+}
+const until = async (f) => { for (let i = 0; i < 200 && !f(); i += 1) await new Promise((r) => { setTimeout(r, 10); }); assert.ok(f()); };
+
+test('追加したスタンプは、サーバーのデータが消えても保存先から戻る', async () => {
+  const hub = await fakeGitHub();
+  const boot = async (token) => {
+    const srv = await startServer({ admins: ['boss_1'], adminPassword: 'nagai-himitsu-1', stampFiles: hub.open(token) });
+    const a = await signUp(srv, '管理');
+    const cookie = (await post(srv, 'admin/login', { login: 'boss_1', password: 'nagai-himitsu-1' }, a.cookie)).headers.get('set-cookie').split(';')[0];
+    return { srv, send: async (path, body) => { const r = await post(srv, path, body, cookie); return { status: r.status, ...(await r.json()) }; } };
+  };
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('abc')]);
+  try {
+    let { srv, send } = await boot();
+    await until(() => srv.vault.state === 'saved' && hub.files.size === 1);
+    await send('admin/stamps', { label: '絵だけ', icon: { face: 'key' } });
+    let r = await send('admin/stamps', { label: '写真', icon: { kind: 'photo', data: `data:image/png;base64,${png.toString('base64')}` } });
+    assert.equal(r.keep, 'saved');
+    const photo = r.stamps.at(-1).id;
+    await send('admin/stamps/delete', { id: 'first-0' });
+    await send('admin/stamps/active', { id: 'first-1', active: false });
+    const before = srv.store.stamps(true);
+    srv.close();
+
+    ({ srv, send } = await boot()); // まっさらなデータで起動
+    await until(() => srv.vault.ready);
+    assert.deepEqual(srv.store.stamps(true), before);
+    const img = await fetch(`http://localhost:${srv.port}/stamp/${photo}`);
+    assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);
+
+    hub.down = true;
+    r = await send('admin/stamps', { label: '停止中', icon: { face: 'key' } });
+    assert.equal(r.status, 200); assert.equal(r.keep, 'failed');
+    hub.down = false;
+    await srv.vault.save();
+    assert.match(hub.files.get('stamps.json').toString(), /停止中/);
+    await send('admin/stamps/delete', { id: photo });
+    assert.deepEqual([...hub.files.keys()], ['stamps.json']);
+    srv.close();
+
+    // 読み戻せないうちは変更を断り、控えを上書きしない
+    const { writes } = hub;
+    ({ srv, send } = await boot('chigau'));
+    r = await send('admin/stamps', { label: 'だめ', icon: { face: 'key' } });
+    assert.equal(r.status, 503); assert.equal(hub.writes, writes);
+    srv.close();
+  } finally { hub.close(); }
 });

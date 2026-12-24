@@ -28,7 +28,7 @@ export class Store {
       FIRST_STAMPS.forEach((s, i) => this.run('INSERT OR IGNORE INTO stamps (id, label, icon, created) VALUES (?, ?, ?, ?)', s.id, s.label, JSON.stringify(s.icon), i));
     }
     this.db.exec('PRAGMA user_version = 2');
-    for (const s of FIRST_STAMPS) this.run('UPDATE stamps SET label = ?, icon = ? WHERE id = ?', s.label, JSON.stringify(s.icon), s.id);
+    this.refreshFirst();
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
     this.run('DELETE FROM users WHERE id NOT IN (SELECT user FROM sessions)');
   }
@@ -70,6 +70,8 @@ export class Store {
   setPhoto(id, body, type) { this.run('UPDATE users SET photo = ?, photo_type = ?, photo_rev = photo_rev + 1 WHERE id = ?', body, type, id); }
   photo(id) { return this.one('SELECT photo, photo_type FROM users WHERE id = ? AND photo IS NOT NULL', id); }
 
+  refreshFirst() { for (const s of FIRST_STAMPS) this.run('UPDATE stamps SET label = ?, icon = ? WHERE id = ?', s.label, JSON.stringify(s.icon), s.id); }
+
   // 停止したスタンプも、チャットの履歴に残っているため画像は消さない
   stamps(all = false) {
     return this.db.prepare(`SELECT id, label, icon, active FROM stamps ${all ? '' : 'WHERE active = 1'} ORDER BY created`).all().map((s) => ({
@@ -82,5 +84,23 @@ export class Store {
   }
   setStamp(id, active) { this.run('UPDATE stamps SET active = ? WHERE id = ?', active ? 1 : 0, id); }
   deleteStamp(id) { this.run('DELETE FROM stamps WHERE id = ?', id); }
+  // 外の保存先に置く控え
+  dumpStamps() {
+    return this.db.prepare('SELECT * FROM stamps ORDER BY created').all().map((s) => ({
+      id: s.id, label: s.label, active: !!s.active, created: s.created, ...(s.image ? { type: s.image_type, image: s.image } : { icon: JSON.parse(s.icon) }),
+    }));
+  }
+  restoreStamps(list) {
+    this.db.exec('BEGIN');
+    try {
+      this.run('DELETE FROM stamps');
+      for (const s of list) {
+        this.run('INSERT OR IGNORE INTO stamps (id, label, icon, image, image_type, active, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          s.id, s.label, s.image ? null : JSON.stringify(cleanFace(s.icon)), s.image ?? null, s.image ? s.type : null, s.active === false ? 0 : 1, Number(s.created) || 0);
+      }
+      this.refreshFirst();
+      this.db.exec('COMMIT');
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
   stampImage(id) { return this.one('SELECT image AS photo, image_type AS photo_type FROM stamps WHERE id = ? AND image IS NOT NULL', id); }
 }

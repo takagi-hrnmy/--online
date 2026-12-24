@@ -52,10 +52,12 @@ export class OnlineBackend {
   async deleteMap(id) { keep('jd-maps', recall('jd-maps', []).filter((m) => m.id !== id)); }
   adminLogin(v) { return call('admin/login', v).then((r) => r.user); }
   adminLogout() { return call('admin/logout', {}).then((r) => r.user); }
-  adminStamps() { return call('admin/stamps').then((r) => r.stamps); }
-  addStamp(v) { return call('admin/stamps', v).then((r) => r.stamps); }
-  setStamp(id, active) { return call('admin/stamps/active', { id, active }).then((r) => r.stamps); }
-  deleteStamp(id) { return call('admin/stamps/delete', { id }).then((r) => r.stamps); }
+  // keep: 外の保存先に残せたか(off / loading / saving / saved / failed)
+  stampList(r) { this.keep = r.keep; return r.stamps; }
+  adminStamps() { return call('admin/stamps').then((r) => this.stampList(r)); }
+  addStamp(v) { return call('admin/stamps', v).then((r) => this.stampList(r)); }
+  setStamp(id, active) { return call('admin/stamps/active', { id, active }).then((r) => this.stampList(r)); }
+  deleteStamp(id) { return call('admin/stamps/delete', { id }).then((r) => this.stampList(r)); }
 
   connect(onMessage, onStatus) {
     this.onMessage = onMessage; this.onStatus = onStatus;

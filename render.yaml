@@ -1,5 +1,5 @@
 # Renderの無料プランで公開するための設定。
-# 無料プランは再起動や休止のたびに、追加したスタンプが消える。名前・アイコン・自作マップは遊ぶ人の端末に残る。
+# 無料プランは再起動や休止のたびにディスクが消えるので、追加したスタンプは STAMP_REPO に控えを置く。名前・アイコン・自作マップは遊ぶ人の端末に残る。
 services:
   - type: web
     name: jinsei-game-online
@@ -16,6 +16,10 @@ services:
         value: first
       - key: NOTICE
         value: お試し公開中です。サーバーが再起動すると、遊んでいる途中の部屋は終わります。
+      - key: STAMP_REPO # スタンプの控えを置くGitHubの非公開リポジトリ
+        value: takagi-hrnmy/jinsei-stamps
+      - key: STAMP_TOKEN # STAMP_REPO だけに Contents の読み書きを許した鍵。空なら控えを置かない
+        sync: false
       - key: ADMIN_LOGINS # 管理者のログインID(半角の英数字と_で3〜20文字)
         sync: false
       - key: ADMIN_PASSWORD # 管理者のパスワード(12文字以上)

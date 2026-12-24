@@ -61,7 +61,7 @@ function decodePhoto(url, max = PHOTO_MAX) {
   return { body, type: `image/${m[1]}` };
 }
 
-export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, admins = [], adminPassword = '', notice = '' } = {}) {
+export function createApi(store, { trustProxy = false, onProfile = () => {}, onStamps = () => {}, vault = null, admins = [], adminPassword = '', notice = '' } = {}) {
   const salt = randomBytes(16);
   const secret = adminPassword && admins.length ? hash(adminPassword, salt) : null; // 管理者のパスワードは、起動ごとに変わる塩でまぜて比べる
   const perIp = new Limiter(60, 15 * 60e3);
@@ -126,28 +126,33 @@ export function createApi(store, { trustProxy = false, onProfile = () => {}, onS
     },
   };
 
+  // keep は外の保存先の状態。保存先を使わないサーバーでは off
+  const stampList = () => ({ body: { stamps: store.stamps(true), keep: vault?.state ?? 'off' } });
+  const mayEdit = () => { if (vault && !vault.ready) throw new Bad(503, 'スタンプの保存先を読み込めていません。少し待ってからもう一度お試しください'); };
+  const changed = async () => { onStamps(); await vault?.save(); return stampList(); };
+
   const adminOnly = {
-    'GET /api/admin/stamps': async () => ({ body: { stamps: store.stamps(true) } }),
+    'GET /api/admin/stamps': async () => stampList(),
     'POST /api/admin/stamps': async (req) => {
       const b = await readJson(req);
       const label = [...(typeof b.label === 'string' ? b.label : '').replace(/[\u0000-\u001f\u007f]/g, '').trim()].slice(0, 12).join('');
       if (!label) throw new Bad(400, 'スタンプの言葉を入れてください');
       if (store.stamps(true).length >= MAX_STAMPS) throw new Bad(409, `スタンプは${MAX_STAMPS}個までです`);
+      mayEdit();
       store.addStamp(label, b.icon?.kind === 'photo' ? { image: decodePhoto(String(b.icon.data), STAMP_MAX) } : { icon: b.icon });
-      onStamps();
-      return { body: { stamps: store.stamps(true) } };
+      return changed();
     },
     'POST /api/admin/stamps/active': async (req) => {
       const b = await readJson(req);
+      mayEdit();
       store.setStamp(String(b.id), b.active === true);
-      onStamps();
-      return { body: { stamps: store.stamps(true) } };
+      return changed();
     },
     'POST /api/admin/stamps/delete': async (req) => {
       const b = await readJson(req);
+      mayEdit();
       store.deleteStamp(String(b.id));
-      onStamps();
-      return { body: { stamps: store.stamps(true) } };
+      return changed();
     },
   };
 

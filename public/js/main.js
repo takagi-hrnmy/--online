@@ -277,19 +277,23 @@ async function mapsScreen() {
 }
 
 // ---- 管理者: スタンプ ----
+const KEEP = {
+  off: 'このサーバーでは、追加したスタンプは再起動すると消えます。', saved: '保存済みです。サーバーが再起動しても残ります。',
+  saving: '保存しています。', loading: '保存先を読み込んでいます。', failed: 'まだ保存できていません。自動でやり直しています。',
+};
 async function stampAdmin() {
   let list = await attempt(() => backend.adminStamps());
   if (!list) return;
   show('stamps', `<main class="page"><header class="bar"><button class="btn ghost small" id="s-back">もどる</button><h1>スタンプの管理</h1></header>
     <section class="box"><h2>スタンプを追加</h2><form id="s-form"><label>言葉（12文字まで）<input id="s-label" maxlength="12" required></label><p class="lab">絵</p><div id="s-icon"></div><button class="btn red wide">追加する</button></form><p class="have">追加するとすぐに、遊んでいる全員が使えるようになります。</p></section>
-    <h2>いまのスタンプ</h2><div id="s-list" class="stamplist"></div></main>`);
-  const draw = () => { $('#s-list').innerHTML = list.map((s) => `<div class="${s.active ? '' : 'off'}">${stampHtml(s)}<button class="btn small ghost" data-id="${esc(s.id)}" data-on="${s.active ? '' : '1'}">${s.active ? '停止する' : 'また使う'}</button><button class="btn small ghost del" data-del="${esc(s.id)}" aria-label="${esc(s.label)}を削除">削除</button></div>`).join('') || '<p class="have">スタンプはありません</p>'; };
+    <h2>いまのスタンプ</h2><p class="have" id="s-keep"></p><div id="s-list" class="stamplist"></div></main>`);
+  const draw = () => { $('#s-keep').textContent = KEEP[backend.keep] ?? ''; $('#s-list').innerHTML = list.map((s) => `<div class="${s.active ? '' : 'off'}">${stampHtml(s)}<button class="btn small ghost" data-id="${esc(s.id)}" data-on="${s.active ? '' : '1'}">${s.active ? '停止する' : 'また使う'}</button><button class="btn small ghost del" data-del="${esc(s.id)}" aria-label="${esc(s.label)}を削除">削除</button></div>`).join('') || '<p class="have">スタンプはありません</p>'; };
   const pick = iconPicker($('#s-icon'), null, { size: 256, max: 145 * 1024 });
   draw();
   $('#s-back').onclick = home;
   $('#s-form').onsubmit = (e) => {
     e.preventDefault();
-    attempt(async () => { list = await backend.addStamp({ label: $('#s-label').value, icon: pick.value() }); $('#s-label').value = ''; draw(); toast('追加しました'); }, $('#s-form .btn:last-child'));
+    attempt(async () => { list = await backend.addStamp({ label: $('#s-label').value, icon: pick.value() }); $('#s-label').value = ''; draw(); toast('追加しました'); }, $('#s-form > .btn'));
   };
   $('#s-list').onclick = async (e) => {
     const x = e.target.closest('[data-del]');

@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import { TITLE } from './public/shared/title.js';
 import { Room } from './public/shared/room.js';
 import { Store } from './server/store.js';
+import { githubFiles, Vault } from './server/vault.js';
 import { createApi, sameOrigin, sessionToken } from './server/api.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -26,7 +27,7 @@ const MAX_ROOMS = 500;
 const EMPTY_MS = 10 * 60 * 1000; // 全員が切断してから部屋を消すまで
 const rng = () => randomInt(2 ** 32) / 2 ** 32;
 
-export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', notice = '', roomOptions = {} } = {}) {
+export async function startServer({ port = 0, db = ':memory:', trustProxy = false, admins = [], adminPassword = '', notice = '', stampFiles = null, roomOptions = {} } = {}) {
   const store = new Store(db);
   const adminLogins = admins.map((a) => a.trim().toLowerCase()).filter((a) => /^[a-z0-9_]{3,20}$/.test(a));
   if (adminPassword && adminPassword.length < 12) throw new Error('ADMIN_PASSWORD は12文字以上にしてください');
@@ -34,13 +35,16 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
   const seats = new Map(); // ユーザーid → {code, ws}
 
   let stamps = store.stamps();
+  const onStamps = () => { stamps = store.stamps(); for (const ws of wss.clients) if (ws.user) put(ws, { type: 'stamps', list: stamps }); };
+  const vault = stampFiles && new Vault(store, stampFiles, { onLoad: onStamps });
 
   const api = createApi(store, {
     trustProxy,
     admins: adminLogins,
     adminPassword,
     notice,
-    onStamps: () => { stamps = store.stamps(); for (const ws of wss.clients) if (ws.user) put(ws, { type: 'stamps', list: stamps }); },
+    onStamps,
+    vault,
     onProfile: (user) => rooms.get(seats.get(user.id)?.code)?.room.rename(user.id, user),
   });
 
@@ -198,13 +202,17 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
     }
   }, 15000);
 
+  vault?.load(); // 保存先が止まっていても遊べるように、待たずに始める
+
   return new Promise((resolve) => {
     http.listen(port, () => resolve({
       port: http.address().port,
       rooms,
       store,
+      vault,
       close: () => {
         clearInterval(beat);
+        vault?.close();
         for (const code of [...rooms.keys()]) dropRoom(code);
         for (const ws of wss.clients) ws.terminate();
         http.close();
@@ -217,12 +225,14 @@ export async function startServer({ port = 0, db = ':memory:', trustProxy = fals
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.env.DATA_DIR ?? join(ROOT, 'data');
   mkdirSync(dir, { recursive: true });
+  const { STAMP_REPO: repo, STAMP_TOKEN: token } = process.env;
   const { port } = await startServer({
     port: Number(process.env.PORT) || 3000,
     db: join(dir, 'jinsei.db'),
     admins: (process.env.ADMIN_LOGINS ?? '').split(','),
     adminPassword: process.env.ADMIN_PASSWORD ?? '',
     notice: process.env.NOTICE ?? '',
+    stampFiles: repo && token ? githubFiles({ repo: repo.trim(), token: token.trim() }) : null,
     trustProxy: { 1: 'last', last: 'last', first: 'first' }[process.env.TRUST_PROXY] ?? false,
   });
   console.log(`${TITLE}: http://localhost:${port}`);
