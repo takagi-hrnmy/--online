@@ -160,7 +160,7 @@ export class GameView {
   }
 
   cash(list) {
-    if (!list) return;
+    if (!list || this.dead) return; // 演出の途中で部屋を出たとき
     this.shown = list;
     this.chips();
   }

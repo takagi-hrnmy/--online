@@ -38,7 +38,7 @@ export function openGacha(app, first, { wear, exit, gear }) {
   };
 
   const put = async (b) => {
-    const w = picked(b, user);
+    const w = picked(b);
     const next = w && await wear(w);
     if (next) { user = next; if ($('#g-look')) draw(); }
   };

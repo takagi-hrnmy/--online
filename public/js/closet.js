@@ -10,7 +10,7 @@ export const KINDS = { frame: 'フレーム', bubble: '吹き出し', scene: '�
 const ABOUT = { frame: 'アイコンのまわりに付きます。', bubble: 'チャットの文字に付きます。', scene: 'マップの道のまわりが変わります。自分の画面だけに出ます。', wheel: '自分がまわすときの色と形です。みんなの画面に出ます。出る確率は同じです。' };
 let shelf = 'frame'; // 一覧で開いている種類
 export const openShelf = (kind) => { shelf = kind; };
-const wornBy = (user) => ({ frame: user.icon.frame ?? null, bubble: user.bubble ?? null, scene: user.scene ?? null, wheel: user.wheel ?? null });
+export const wornBy = (user) => ({ frame: user.icon.frame ?? null, bubble: user.bubble ?? null, scene: user.scene ?? null, wheel: user.wheel ?? null });
 const ART = {
   frame: (id, user) => `<span class="face">${iconHtml({ ...user.icon, frame: id })}</span>`,
   bubble: (id) => `<span class="saying ${bubbleClass(id)}">こんにちは</span>`,
@@ -34,8 +34,8 @@ export function closetHtml(user) {
     ${all.map((x) => (owned.includes(x.id) ? `<button data-wear="${x.id}" data-kind="${shelf}" aria-pressed="${worn[shelf] === x.id}">${wearHtml(x, user)}<b>${x.name}</b>${rareHtml(x)}</button>` : `<div class="locked">${wearHtml(x, user)}<b>？？？</b>${rareHtml(x)}</div>`)).join('')}</div></section>`;
 }
 
-// 押されたボタンから、次に付ける飾りの組を作る。持っていないものなら null
-export function picked(button, user) {
+// 押されたボタンから、付け替える飾りを {種類: id} で返す。持っていないものなら null
+export function picked(button) {
   const { wear, kind } = button.dataset;
-  return !wear || purse().owned.includes(wear) ? { ...wornBy(user), [kind]: wear || null } : null;
+  return !wear || purse().owned.includes(wear) ? { [kind]: wear || null } : null;
 }

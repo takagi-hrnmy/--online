@@ -71,7 +71,7 @@ export function openProfile(app, { user, wear, exit, edit, gacha, gear }) {
     if (b.dataset.p) { ({ back: exit, edit, gacha, skins: () => $('#g-list').scrollIntoView({ behavior: 'smooth' }) })[b.dataset.p](); return; }
     if (b.dataset.shelf) { openShelf(b.dataset.shelf); draw(); return; }
     if (b.dataset.tab) { tab = b.dataset.tab; stats(); return; }
-    const next = picked(b, user());
+    const next = picked(b);
     if (next && await wear(next) && $('#r-look')) draw();
   };
   stats(); draw();

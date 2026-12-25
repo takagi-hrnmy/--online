@@ -12,6 +12,7 @@ import { openEditor } from './editor.js';
 import { openGacha } from './gacha.js';
 import { GameView } from './game.js';
 import { openPlayer, openProfile, showCard } from './profile.js';
+import { wornBy } from './closet.js';
 import { collect, myCard, purse } from './purse.js';
 import { BACKS } from '../shared/faces.js';
 import { COLORS, esc, iconHtml, notesHtml, stampHtml } from './icons.js';
@@ -191,7 +192,12 @@ function home() {
   };
 }
 
-const saveWear = (w) => attempt(async () => { user = await backend.saveWear(w); return user; });
+// 続けて押しても前の変更が消えないように、1つずつ順に保存する
+let saving = Promise.resolve();
+const saveWear = (w) => {
+  saving = saving.then(() => user && attempt(async () => { user = await backend.saveWear({ ...wornBy(user), ...w }); return user; }));
+  return saving;
+};
 function gacha(exit = home) {
   show('gacha', '');
   openGacha(app, user, { gear: GEAR, exit, wear: saveWear });
