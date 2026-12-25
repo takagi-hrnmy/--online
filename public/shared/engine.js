@@ -583,11 +583,11 @@ class Turn {
   // 旅を終えた人のルーレット。ゴールした人は奇数でもらい偶数で払う。開拓地ではいつでもかせげる
   afterSpin() {
     const { p } = this;
-    this.after(p, this.i, this.spinFor(p.frontier ? '開拓地' : '奇数でもらい、偶数で払う'));
+    this.after(p, this.i, this.spinFor(p.frontier ? '開拓地' : '奇数でもらい、偶数で払う。7は大当たり'));
     this.nextTurn();
   }
   after(q, i, n) {
-    const got = q.frontier ? n * RULES.frontier : n % 2 ? n * RULES.after : -Math.min(q.cash, n * RULES.after); // 借金にはならない
+    const got = q.frontier ? n * RULES.frontier : n === 7 ? RULES.lucky : n % 2 ? n * RULES.after : -Math.min(q.cash, n * RULES.after); // 借金にはならない
     q.cash += got;
     this.emit({ t: 'bonus', p: i, n, got, frontier: q.frontier });
   }

@@ -221,8 +221,9 @@ test('ゴールした人は自分でまわし、奇数でもらい、偶数で�
   const { s, board } = fresh(3); const p = s.players[0];
   Object.assign(p, { goal: 1, pos: board.goal, cash: 5000, items: ['delay'] }); s.arrived = 1;
   assert.ok(act(s, board, 0, { type: 'item', item: 'delay', target: 1 }).error);
-  act(s, board, 0, { type: 'spin' }, roll(7)); assert.equal(p.cash, 12000); assert.equal(s.turn, 1);
-  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(4)); assert.equal(p.cash, 8000);
+  act(s, board, 0, { type: 'spin' }, roll(7)); assert.equal(p.cash, 5000 + RULES.lucky); assert.equal(s.turn, 1);
+  p.cash = 5000; s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(9)); assert.equal(p.cash, 14000);
+  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(4)); assert.equal(p.cash, 10000);
   s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(10)); assert.equal(p.cash, 0); assert.equal(p.notes, 0);
   Object.assign(p, { cpu: true, cash: 0 }); s.turn = 2; act(s, board, 2, { type: 'spin' }, roll(1)); // CPUの分は待たずに進む
   assert.equal(s.turn, 1);

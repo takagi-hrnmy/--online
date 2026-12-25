@@ -126,8 +126,9 @@ export class GameView {
       sfx.fanfare();
       await this.pop(`<div class="event" style="--t:#c2571f"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="memo">${esc((win ? p : q).name)}さんの勝ち！ ${usd(e.n)}もらう</p></div>`, ms);
     } else if (e.t === 'bonus') {
-      this.cash(e.cash); (e.got < 0 ? sfx.loss : sfx.gain)();
-      toast(`${p.name}さん ${e.frontier ? '開拓地' : 'ゴール後のルーレット'}で${e.n}。${e.got ? signed(e.got) : '払うお金がないので、そのまま'}`);
+      this.cash(e.cash); const lucky = !e.frontier && e.n === 7;
+      (lucky ? sfx.fanfare : e.got < 0 ? sfx.loss : sfx.gain)();
+      toast(`${p.name}さん ${e.frontier ? '開拓地' : 'ゴール後のルーレット'}で${e.n}。${lucky ? 'ラッキーボーナス！ ' : ''}${e.got ? signed(e.got) : '払うお金がないので、そのまま'}`);
       await wait(ms);
     } else if (e.t === 'turn' && e.skipped) { toast(`${p.name}さんは1回休み`); await wait(ms); } else await wait(ms);
     if (e.cash) this.cash(e.cash);
@@ -185,7 +186,7 @@ export class GameView {
     const cards = done ? '' : me.items.map((id, k) => `<button data-item="${id}" data-k="${k}" class="ticket"${myTurn && this.g.phase === 'spin' ? '' : ' aria-disabled="true"'}>${esc(ITEMS[id].name)}</button>`).join('');
     let main;
     if (this.g.phase === 'over' && !busy) main = '<button class="btn big" data-do="results">結果を見る</button>';
-    else if (myTurn && this.g.phase === 'spin') main = `<button class="btn big red spin" data-do="spin">${done ? `<span>まわす<small>${me.frontier ? `出た目×${usd(RULES.frontier)}をもらう` : `奇数＋、偶数−　出目×${usd(RULES.after)}`}</small></span>` : me.boost ? 'まわす（2倍）' : 'ルーレットをまわす'}</button>`;
+    else if (myTurn && this.g.phase === 'spin') main = `<button class="btn big red spin" data-do="spin">${done ? `<span>まわす<small>${me.frontier ? `出た目×${usd(RULES.frontier)}をもらう` : `奇数＋、偶数−　7で${usd(RULES.lucky)}`}</small></span>` : me.boost ? 'まわす（2倍）' : 'ルーレットをまわす'}</button>`;
     else if (myTurn) main = '<button class="btn big yellow" data-do="choose">えらぶ</button>';
     else main = `<p class="turnof" style="--c:${COLORS[p.color]}">${iconHtml(this.members[this.g.players.indexOf(p)].icon)}<span>${esc(p.name)}さんの番${!busy && this.g.phase === 'choice' ? '<small>えらんでいます</small>' : ''}</span></p>`;
     el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml(this.members[this.mine]?.wheel)}</button><div class="act">${main}<div class="cards"><button class="ticket own" data-do="hand">手持ちを見る</button>${myTurn && this.g.phase === 'spin' && !done && me.notes && me.cash >= RULES.noteGet ? '<button class="ticket repay" data-do="repay">手形を返す</button>' : ''}${cards}</div><div class="time" hidden><i></i></div></div>`;
