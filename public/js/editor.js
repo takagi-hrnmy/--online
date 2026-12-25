@@ -96,7 +96,7 @@ export function openEditor(root, map, { save, exit }) {
             <p class="have">${esc(t.help)}</p>
             ${t.amount ? `<label>${s.type === 'go' ? '進む数（マイナスで戻る）' : '金額（$、マイナスで支払い）'}<span class="amount"><button type="button" class="btn ghost" data-sign aria-label="プラスとマイナスを切り替える">±</button><input id="sp-amount" type="number" inputmode="numeric" min="${t.amount[0]}" max="${t.amount[1]}" step="${s.type === 'go' ? 1 : 1000}" value="${s.amount}"></span></label>` : ''}
             ${s.type === 'money' ? `<label>支払いのとき、免除できる保険<select id="sp-risk">${opts(RISKS, s.risk ?? 'none')}</select></label>` : ''}
-            ${s.type === 'job' ? `<label>もらえる職業カード<select id="sp-pool">${opts(POOLS, s.pool)}</select></label><label class="check"><input type="checkbox" id="sp-must"${s.must ? ' checked' : ''}>通りすぎずに必ず止まる</label>` : ''}
+            ${s.type === 'job' ? `<label>もらえる職業カード<select id="sp-pool">${opts(POOLS, s.pool)}</select></label><label class="check"><input type="checkbox" id="sp-must"${s.must ? ' checked' : ''}>まだ職業がない人は、通りすぎるときも選べる</label>` : ''}
             <label>マスの名前（${LIMITS.title}文字まで）<input id="sp-title" maxlength="${LIMITS.title}" value="${esc(s.title)}" placeholder="${esc(t.name)}"></label>
             <label>止まったときの文章<textarea id="sp-text" rows="2" maxlength="${LIMITS.text}">${esc(s.text)}</textarea></label>
             <div class="row">${isNew ? '' : '<button type="button" class="btn ghost" data-close="del">削除</button><button type="button" class="btn ghost" data-ok="copy">複製</button>'}<button type="button" class="btn red" data-ok="ok">${isNew ? '追加する' : '決定'}</button></div>`;
@@ -157,7 +157,7 @@ export function openEditor(root, map, { save, exit }) {
       case 'addroad': case 'addfork': {
         if (m.sections.length >= LIMITS.sections) { toast(`区間は${LIMITS.sections}個までです`); return; }
         const scene = m.sections.at(-1)?.scene ?? 'dawn';
-        const side = (name) => ({ name, desc: '', fee: 0, spaces: [spaceOf('money'), spaceOf('memory')] });
+        const side = (name) => ({ name, desc: '', fee: 0, spaces: [spaceOf('money'), spaceOf('treasure')] });
         change(() => m.sections.push(b.dataset.e === 'addroad' ? { kind: 'road', scene, name: '', spaces: [spaceOf('money')] } : { kind: 'fork', scene, title: 'わかれ道', text: '', a: side('1つめの道'), b: side('2つめの道') }));
         main.lastElementChild.scrollIntoView({ block: 'end' });
         break;

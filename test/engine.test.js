@@ -136,6 +136,7 @@ test('決算日: 手形は$25,000で返し、足りなければお宝と家を�
   act(s, board, 0, { type: 'choose', id: '7' }, roll(3));
   assert.equal(p.frontier, true); assert.equal(p.shares, 0);
   act(s, board, 1, { type: 'spin' }, roll(4));
+  assert.equal(s.turn, 0); act(s, board, 0, { type: 'spin' }, roll(4));
   assert.equal(p.cash, 4000);
 });
 
@@ -192,4 +193,44 @@ test('全財産に入る額は、借金なら0、CPUだけなら半分、短い�
   assert.equal(prizeOf(200000, 40, 2), 200000);
   assert.equal(prizeOf(205000, 40, 1), 102000);
   assert.equal(prizeOf(9e6, 6, 2), 90000);
+});
+
+test('昇進は3回まで。通りすぎても挑戦でき、止まると必要な目が2つ小さい', () => {
+  const { s, board } = fresh(2, road('rankup', 'skip', 'rankup', 'rankup', 'rankup')); const p = s.players[0];
+  const cook = JOBS.find((j) => j.id === 'chef'); p.job = { id: 'chef', up: -1 };
+  act(s, board, 0, { type: 'spin' }, roll(2, cook.from)); // 1マス目を通りすぎて昇進
+  assert.deepEqual([p.pos, p.job.up], [2, 0]);
+  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(1, cook.from - RULES.landBonus)); // 止まって昇進
+  assert.equal(p.job.up, 1);
+  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(1, 10));
+  assert.equal(p.job.up, 2);
+  const { cash } = p; s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(1, 1));
+  assert.equal(p.job.up, 2); assert.equal(p.cash, cash + RULES.topBonus);
+  for (const j of JOBS) { assert.equal(j.ups.length, 3); [j, ...j.ups].reduce((a, b) => { assert.ok(b.salary > a.salary); return b; }); }
+});
+
+test('通りすぎる途中で選んだあと、残りの数だけ進む', () => {
+  const { s, board } = fresh(2, road('house', 'pay', 'skip')); const p = s.players[0]; p.cash = 1e6;
+  act(s, board, 0, { type: 'spin' }, roll(4));
+  assert.deepEqual([s.pending.kind, s.pending.rest, p.pos], ['house', 3, 1]);
+  act(s, board, 0, { type: 'choose', id: 'no' });
+  assert.equal(p.pos, 4); assert.equal(s.turn, 1);
+});
+
+test('ゴールした人は自分でまわし、奇数でもらい、偶数で払う。$0より減らず、カードは使えない', () => {
+  const { s, board } = fresh(3); const p = s.players[0];
+  Object.assign(p, { goal: 1, pos: board.goal, cash: 5000, items: ['delay'] }); s.arrived = 1;
+  assert.ok(act(s, board, 0, { type: 'item', item: 'delay', target: 1 }).error);
+  act(s, board, 0, { type: 'spin' }, roll(7)); assert.equal(p.cash, 12000); assert.equal(s.turn, 1);
+  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(4)); assert.equal(p.cash, 8000);
+  s.turn = 0; act(s, board, 0, { type: 'spin' }, roll(10)); assert.equal(p.cash, 0); assert.equal(p.notes, 0);
+  Object.assign(p, { cpu: true, cash: 0 }); s.turn = 2; act(s, board, 2, { type: 'spin' }, roll(1)); // CPUの分は待たずに進む
+  assert.equal(s.turn, 1);
+});
+
+test('はじめから入っているマップは、ゴールの1つ手前が−$200,000で、大きく戻るマスがある', () => {
+  for (const m of PRESETS) {
+    const last = m.sections.at(-1).spaces.at(-1); assert.deepEqual([last.type, last.amount], ['money', -200000]);
+    assert.ok(m.sections.some((x) => (x.spaces ?? []).some((q) => q.type === 'go' && q.amount <= -10)));
+  }
 });

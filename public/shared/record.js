@@ -1,5 +1,5 @@
 // 成績の形とまとめ方。友だちとの対戦(friends)とCPUだけの対戦(cpu)を分けて数える。
-import { PRIZES } from './wear.js';
+import { countBy } from './wear.js';
 
 const count = (v, max = 1e6) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
 const money = (v) => (Number.isFinite(v) ? Math.min(1e12, Math.max(-1e12, Math.round(v))) : null);
@@ -7,9 +7,9 @@ const money = (v) => (Number.isFinite(v) ? Math.min(1e12, Math.max(-1e12, Math.r
 const tally = (t) => ({ ranks: Array.from({ length: 8 }, (_, i) => count(t?.ranks?.[i])), sum: money(t?.sum) ?? 0, best: money(t?.best) });
 export const cleanRecord = (r) => ({ friends: tally(r?.friends), cpu: tally(r?.cpu) });
 
-const total = (kind) => PRIZES.filter((x) => x.kind === kind).length;
+const sizes = countBy(() => true);
 // 同じ部屋の人に見せる分。全財産は見せない
-export const cleanCard = (c) => ({ record: cleanRecord(c?.record), frame: count(c?.frame, total('frame')), bubble: count(c?.bubble, total('bubble')) });
+export const cleanCard = (c) => ({ record: cleanRecord(c?.record), ...Object.fromEntries(Object.entries(sizes).map(([kind, max]) => [kind, count(c?.[kind], max)])) });
 
 // kind は all / friends / cpu
 export function summary({ friends, cpu }, kind = 'all') {

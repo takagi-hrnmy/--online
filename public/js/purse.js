@@ -1,5 +1,5 @@
 // ガチャ用の全財産と、手に入れた飾りと、これまでの成績。名前やアイコンと同じく、この端末の中だけに置く。
-import { draw, GIFT, PRICE, PRIZES } from '../shared/wear.js';
+import { countBy, draw, GIFT, PRICE, PRIZES } from '../shared/wear.js';
 import { cleanRecord } from '../shared/record.js';
 
 const KEY = 'jd-purse';
@@ -47,6 +47,5 @@ export function pull(n = 1) {
 // 同じ部屋の人に見せる、自分の成績と飾りの数
 export function myCard() {
   const { record, owned } = purse();
-  const have = (kind) => PRIZES.filter((x) => x.kind === kind && owned.includes(x.id)).length;
-  return { record, frame: have('frame'), bubble: have('bubble') };
+  return { record, ...countBy((x) => owned.includes(x.id)) };
 }

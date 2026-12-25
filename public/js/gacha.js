@@ -1,7 +1,7 @@
 // ガチャの画面。全財産でひき、手に入れた飾りをその場で付け替える。
 import { MANY, PITY, PRICE, PRIZES, RARITY, REFUND } from '../shared/wear.js';
 import { usd } from '../shared/catalog.js';
-import { closetHtml, lookHtml, picked, rareHtml, wearHtml } from './closet.js';
+import { closetHtml, lookHtml, openShelf, picked, rareHtml, wearHtml } from './closet.js';
 import { notesHtml } from './icons.js';
 import { machineHtml } from './wear-art.js';
 import { pull, purse } from './purse.js';
@@ -33,7 +33,7 @@ export function openGacha(app, first, { wear, exit, gear }) {
     $('[data-g=one]').disabled = busy || full || p.money < PRICE;
     $('[data-g=many]').disabled = busy || full || p.money < PRICE * MANY;
     $('#g-note').textContent = full ? '全部そろいました。おめでとうございます！' : p.money < PRICE ? `あと${usd(PRICE - p.money)}で1回ひけます。ゲームで遊んでためましょう。` : '';
-    $('#g-look').innerHTML = lookHtml(user);
+    $('#g-look').innerHTML = lookHtml(user, true);
     $('#g-list').innerHTML = closetHtml(user);
   };
 
@@ -69,8 +69,9 @@ export function openGacha(app, first, { wear, exit, gear }) {
   };
 
   app.onclick = (e) => {
-    const b = e.target.closest('[data-g],[data-wear]');
+    const b = e.target.closest('[data-g],[data-wear],[data-shelf]');
     if (!b) return;
+    if (b.dataset.shelf) { openShelf(b.dataset.shelf); draw(); return; }
     if (b.dataset.g === 'back') { if (!busy) exit(); } else if (b.dataset.g) go(b.dataset.g === 'one' ? 1 : MANY); else put(b);
   };
   draw();

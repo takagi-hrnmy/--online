@@ -3,6 +3,7 @@ import { buildBoard, TYPES } from '../shared/map.js';
 import { TILE_H, tileW } from '../shared/track.js';
 import { usd } from '../shared/catalog.js';
 import { COLORS, esc, iconHtml } from './icons.js';
+import { ball, sceneOf, shade, standing } from './scenery.js';
 
 export const TILE = {
   start: ['#2c6e49'], goal: ['#a8281f'], route: ['#a8281f'], house: ['#a8281f'], marry: ['#a8281f'], settle: ['#a8281f'],
@@ -33,11 +34,6 @@ const LAND = {
   island: { land: '#a9c667', dot: '#8bab4b', leaf: '#3f8a4a', water: ['#2f9fa8', '#8fd6d2'] },
   old: { land: '#cdbb8a', dot: '#b19d69', leaf: '#b4522c' },
 };
-const shade = (c, k) => { // k<0で暗く、k>0で明るく
-  const n = parseInt(c.slice(1), 16);
-  const f = (v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
-  return `rgb(${f(n >> 16)} ${f((n >> 8) & 255)} ${f(n & 255)})`;
-};
 // 正面(w×h)と、右奥へ伸びる側面と天面
 function box(x, y, w, h, c, d = 12, lit = true) {
   const e = d * 0.55;
@@ -51,7 +47,6 @@ function house(x, y, wall, roof, w = 26) {
   return `<path d="M${x} ${y}h${w}l${d} ${-e}l14 5-${d} ${e + 2}z" fill="#1d130c" opacity=".2"/><path d="M${x} ${y}v${-h}l${w / 2} -13 ${w / 2} 13v${h}z" fill="${wall}"/><path d="M${x + w} ${y}v${-h}l${d} ${-e}v${h}z" fill="${shade(wall, -0.25)}"/>
     <path d="M${x + w / 2} ${y - h - 13}l${d} ${-e} ${w / 2 + 3} 15-${d} ${e}z" fill="${roof}"/><path d="M${x + w / 2} ${y - h - 13}L${x - 3} ${y - h + 2}l${d} ${-e}L${x + w / 2 + d} ${y - h - 13 - e}z" fill="${shade(roof, 0.25)}"/><path d="M${x + w / 2 - 3.5} ${y}v-9h7v9z" fill="${shade(wall, -0.5)}"/>`;
 }
-const ball = (x, y, c, r = 9) => `<ellipse cx="${x + r * 0.7}" cy="${y + 2}" rx="${r * 1.2}" ry="${r * 0.42}" fill="#1d130c" opacity=".22"/><path d="M${x - 1.6} ${y + 1}v-7h3.2v7z" fill="#5b3b24"/><circle cx="${x}" cy="${y - r - 3}" r="${r}" fill="${c}"/><circle cx="${x - r * 0.28}" cy="${y - r - 3 - r * 0.3}" r="${r * 0.58}" fill="${shade(c, 0.24)}"/>`;
 const pine = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 2l22 3-8-7z" fill="#1d130c" opacity=".22"/><path d="M-1.6 2v-6h3.2v6z" fill="#5b3b24"/><path d="M0-32 10-3h-20z" fill="${c}"/><path d="M0-32v29h-10z" fill="${shade(c, 0.2)}"/></g>`;
 const peak = (x, y, w, h, c) => `<path d="M${x + w / 2} ${y}l${w * 0.42} 6h-${w * 0.7}z" fill="#1d130c" opacity=".18"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${w / 2} ${h}z" fill="${shade(c, -0.22)}"/><path d="M${x - w / 2} ${y}L${x} ${y - h}l${-w * 0.02} ${h * 0.5} ${w * 0.08} ${h * 0.5}z" fill="${shade(c, 0.12)}"/><path d="M${x} ${y - h}l${w * 0.15} ${h * 0.3}-${w * 0.09}-${h * 0.05}-${w * 0.05} ${h * 0.1}-${w * 0.09}-${h * 0.09}-${w * 0.07} ${h * 0.05}z" fill="#fbf6ea"/>`;
 const light = (x, y) => `<path d="M${x + 8} ${y}l30 7-32-1z" fill="#1d130c" opacity=".22"/><path d="M${x - 9} ${y}l3-44H${x + 6}l3 44z" fill="#fbf6ea"/><path d="M${x + 1} ${y}v-44h5l3 44z" fill="#d8ccb2"/><path d="M${x - 8} ${y - 14}l.8-11h14.4l.8 11z" fill="#a8281f"/><path d="M${x - 5} ${y - 44}v-8H${x + 5}v8z" fill="#e9b41c"/><path d="M${x - 8} ${y - 52}L${x} ${y - 60}l8 8z" fill="#a8281f"/>`;
@@ -148,7 +143,10 @@ function outline(on, nx, ny) {
   return d;
 }
 
-export function boardSvg(board) {
+// look は、木のかわりに立てる景色の id
+export function boardSvg(board, look) {
+  const scenery = sceneOf(look);
+  const landOf = (scene) => (scenery?.land ? { ...LAND[scene], land: scenery.land[0], dot: scenery.land[1], ...(LAND[scene].water && { water: scenery.water }) } : LAND[scene]);
   const { spaces, zones, roads, width, height } = board;
   const dots = roads.flatMap((r) => r.pts.filter((_, i) => i % 3 === 0 || i === r.pts.length - 1).map(([x, y]) => [x, y, spaces[r.to].zone]));
   const nx = Math.ceil(width / CELL) + PAD * 2; const ny = Math.ceil(height / CELL) + PAD * 2;
@@ -199,17 +197,17 @@ export function boardSvg(board) {
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const art = [];
   zones.forEach((z, zi) => {
-    const L = LAND[z.scene];
+    const L = landOf(z.scene);
     const cells = zone.flatMap((v, i) => (v === zi && far[i] > 70 ? [i] : []));
     const spot = () => { const c = cells[Math.floor(rnd() * cells.length)]; return [((c % nx) - PAD + rnd()) * CELL, (Math.floor(c / nx) - PAD + rnd()) * CELL, sea[c]]; };
     if (!cells.length) return;
     const rounds = Math.min(3, Math.ceil(cells.length / 220));
-    for (let n = 0; n < rounds; n += 1) for (const [mx, my, mr, draw] of MODELS[z.scene]) {
+    for (let n = 0; n < rounds; n += 1) for (const [mx, my, mr, draw] of scenery?.big ?? MODELS[z.scene]) {
       const wet = draw === boat; const k = 1.55; const r = mr * k;
       for (let t = 0; t < 40; t += 1) {
         const [x, y, water] = spot();
         if (!!water !== wet || !free(x - r, y - r * 1.2 - 48, x + r * 1.15, y + 16)) continue;
-        if (!wet && [[x - r, y], [x + r, y]].some(([a, b]) => sea[cellOf(a, b)])) continue;
+        if (!wet && [[x - r, y], [x + r, y], [x - r, y - 40], [x + r, y - 40]].some(([a, b]) => sea[cellOf(a, b)])) continue;
         if (wet && [[x - 60, y], [x + 60, y], [x, y + 40], [x, y - 40]].some(([a, b]) => !sea[cellOf(a, b)])) continue;
         taken.push([x - r, y - r * 1.2 - 48, x + r * 1.15, y + 16]);
         art.push([y, `<g transform="translate(${Math.round(x - mx * k)} ${Math.round(y - (my + 8) * k)}) scale(${k})">${draw(L)}</g>`]);
@@ -218,26 +216,26 @@ export function boardSvg(board) {
     }
     for (let n = 0; n < cells.length * 0.55; n += 1) {
       const [x, y, water] = spot(); const r = 9 + rnd() * 5;
-      if (water || sea[cellOf(x, y + 30)] || !free(x - r - 6, y - r * 2 - 12, x + r + 12, y + 8)) continue;
+      if (water || sea[cellOf(x, y + 30)] || sea[cellOf(x, y - 30)] || !free(x - r - 6, y - r * 2 - 12, x + r + 12, y + 8)) continue;
       taken.push([x - r - 6, y - r * 2 - 12, x + r + 12, y + 8]);
       const X = Math.round(x); const Y = Math.round(y);
-      art.push([y, tree(z.scene, X, Y, L, Math.round(r), rnd())]);
+      art.push([y, scenery ? standing(scenery, X, Y, r, rnd()) : tree(z.scene, X, Y, L, Math.round(r), rnd())]);
     }
   });
   art.sort((a, b) => a[0] - b[0]);
 
   let ground = '';
   zones.forEach((z, i) => {
-    const L = LAND[z.scene];
+    const L = landOf(z.scene);
     ground += `<pattern id="g${i}" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M5 6h3M15 17h3" stroke="${L.dot}" stroke-width="1.7"/></pattern>`;
     const d = i ? outline(zone.map((v) => v >= i), nx, ny) : `M0 0H${width}V${height}H0z`;
     ground += `<path d="${d}" fill="${L.land}"${i ? ' stroke="#fbf3df" stroke-opacity=".55" stroke-width="5"' : ''}/><path d="${d}" fill="url(#g${i})"/>`;
   });
   if (sea.some(Boolean)) {
     const shore = outline(sea, nx, ny);
-    const waters = ['dusk', 'island'].map((k) => { const d = outline(sea.map((on, i) => on && zones[zone[i]].scene === k), nx, ny); const [c, line] = LAND[k].water; return d && `<path d="${d}" fill="${c}" stroke="${line}" stroke-width="5"/>`; }).join('');
+    const waters = ['dusk', 'island'].map((k) => { const d = outline(sea.map((on, i) => on && zones[zone[i]].scene === k), nx, ny); const [c, line] = landOf(k).water; return d && `<path d="${d}" fill="${c}" stroke="${line}" stroke-width="5"/>`; }).join('');
     ground += `<pattern id="wave" width="120" height="64" patternUnits="userSpaceOnUse"><path d="M12 18q8-6 16 0t16 0M70 48q8-6 16 0t16 0" fill="none" stroke="#a9cfd6" stroke-width="2.2" stroke-linecap="round"/></pattern>
-      <path d="${shore}" fill="#f3e6c4" stroke="#f3e6c4" stroke-width="30" stroke-linejoin="round"/>${waters}<path d="${shore}" fill="url(#wave)"/>`;
+      <path d="${shore}" fill="${scenery?.shore ?? '#f3e6c4'}" stroke="${scenery?.shore ?? '#f3e6c4'}" stroke-width="30" stroke-linejoin="round"/>${waters}<path d="${shore}" fill="url(#wave)"/>`;
   }
 
   const d = roads.map((r) => `M${r.pts.map((p) => p.join(' ')).join('L')}`).join('');
@@ -263,10 +261,10 @@ const MAX = 1.8; // いちばん大きくしたときの倍率
 // 指やマウスで動かせる盤面。players を渡すとコマを置く。
 // k は盤面の1に対する画面のpx。whole は全体を映しているとき、free は見る人が自分で動かしているとき
 export class BoardView {
-  constructor(el, map, onTile, { whole = false, from, onPiece } = {}) {
+  constructor(el, map, onTile, { whole = false, from, onPiece, scene } = {}) {
     this.board = buildBoard(map);
     this.el = el;
-    el.innerHTML = `<div class="sheet">${boardSvg(this.board)}<div class="grain"></div><div class="pieces"></div></div>`;
+    el.innerHTML = `<div class="sheet">${boardSvg(this.board, scene)}<div class="grain"></div><div class="pieces"></div></div>`;
     this.sheet = el.firstElementChild;
     this.layer = el.querySelector('.pieces');
     this.pieces = [];

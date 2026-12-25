@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanCard, summary } from '../public/shared/record.js';
+import { PRIZES } from '../public/shared/wear.js';
 import { collect, myCard, purse } from '../public/js/purse.js';
 
 test('成績は1ゲームにつき1度だけ、相手の種類ごとに数える', () => {
@@ -21,5 +22,5 @@ test('部屋の人に見せる成績は、おかしな値を直し、全財産�
   assert.ok(!JSON.stringify(myCard()).includes('money'));
   const odd = cleanCard({ record: { friends: { ranks: ['<b>', -3, 1e99], sum: 'x', best: null } }, frame: 999, x: 1 });
   assert.deepEqual(odd.record.friends, { ranks: [0, 0, 1e6, 0, 0, 0, 0, 0], sum: 0, best: null });
-  assert.deepEqual([odd.frame, odd.bubble, odd.x], [13, 0, undefined]);
+  assert.deepEqual([odd.frame, odd.bubble, odd.x], [PRIZES.filter((x) => x.kind === 'frame').length, 0, undefined]);
 });

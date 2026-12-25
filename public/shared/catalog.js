@@ -12,25 +12,27 @@ export const RULES = {
   jackpot: 500000, // 人生最大の賭け
   wage: 1000, // 職業がないときの給料(×ルーレットの目)
   frontier: 1000, // 開拓地での収入(×ルーレットの目)
-  goalLucky: 20000, // ゴールした人が8を出したとき
+  after: 1000, // ゴールした人が毎周まわすルーレット(×目)。奇数でもらい、偶数で払う
+  landBonus: 2, // 昇進のマスに止まったとき、昇進に必要な目がこれだけ小さくなる
+  topBonus: 20000, // いちばん上まで昇進したあとの特別手当
   seats: 6, // 車に乗れる同乗者の数
   bump: 3000, // 追突ルールで払う額
   arrive: [100000, 60000, 30000, 15000, 5000, 0, 0, 0],
 };
 
-// up: ランクアップ後。from 以上の目が出ればランクアップする。count: カードの枚数(ないものは1枚)
+// ups: 昇進するたびに1つずつ進む(3段階)。from 以上の目が出れば昇進する。count: カードの枚数(ないものは1枚)
 export const JOBS = [
-  { id: 'company', name: '会社員', emblem: 'bag', salary: 18000, count: 8, from: 4, ups: [{ name: '部長', salary: 30000 }, { name: '社長', salary: 45000 }] },
-  { id: 'doctor', name: '医師', emblem: 'cross', salary: 32000, from: 8, ups: [{ name: '名医', salary: 52000 }] },
-  { id: 'lawyer', name: '弁護士', emblem: 'scale', salary: 30000, from: 7, ups: [{ name: '敏腕弁護士', salary: 46000 }] },
-  { id: 'pilot', name: 'パイロット', emblem: 'plane', salary: 28000, from: 6, ups: [{ name: '機長', salary: 42000 }] },
-  { id: 'architect', name: '建築家', emblem: 'ruler', salary: 26000, from: 6, ups: [{ name: '世界的建築家', salary: 44000 }] },
-  { id: 'scientist', name: '科学者', emblem: 'flask', salary: 24000, from: 9, ups: [{ name: '大発明家', salary: 68000 }] },
-  { id: 'chef', name: '料理人', emblem: 'chef', salary: 22000, from: 5, ups: [{ name: 'オーナーシェフ', salary: 38000 }] },
-  { id: 'hair', name: '美容師', emblem: 'scissors', salary: 21000, from: 4, ups: [{ name: 'カリスマ美容師', salary: 34000 }] },
-  { id: 'manga', name: '漫画家', emblem: 'pen', salary: 20000, from: 8, ups: [{ name: '国民的漫画家', salary: 60000 }] },
-  { id: 'actor', name: '俳優', emblem: 'star', salary: 16000, from: 8, ups: [{ name: '銀幕の大スター', salary: 70000 }] },
-  { id: 'gamedev', name: 'ゲーム開発者', emblem: 'pad', salary: 24000, from: 6, ups: [{ name: '伝説の開発者', salary: 42000 }] },
+  { id: 'company', name: '会社員', emblem: 'bag', salary: 18000, count: 8, from: 4, ups: [{ name: '部長', salary: 30000 }, { name: '社長', salary: 45000 }, { name: '会長', salary: 65000 }] },
+  { id: 'doctor', name: '医師', emblem: 'cross', salary: 32000, from: 7, ups: [{ name: '名医', salary: 48000 }, { name: '院長', salary: 66000 }, { name: '世界的名医', salary: 90000 }] },
+  { id: 'lawyer', name: '弁護士', emblem: 'scale', salary: 30000, from: 7, ups: [{ name: '敏腕弁護士', salary: 44000 }, { name: '事務所の代表', salary: 62000 }, { name: '伝説の弁護士', salary: 85000 }] },
+  { id: 'pilot', name: 'パイロット', emblem: 'plane', salary: 28000, from: 6, ups: [{ name: '機長', salary: 40000 }, { name: '主席機長', salary: 56000 }, { name: '宇宙飛行士', salary: 80000 }] },
+  { id: 'architect', name: '建築家', emblem: 'ruler', salary: 26000, from: 6, ups: [{ name: '売れっ子建築家', salary: 40000 }, { name: '世界的建築家', salary: 58000 }, { name: '都市の設計者', salary: 82000 }] },
+  { id: 'scientist', name: '科学者', emblem: 'flask', salary: 24000, from: 8, ups: [{ name: '大発明家', salary: 44000 }, { name: '研究所の所長', salary: 68000 }, { name: '教科書にのる科学者', salary: 110000 }] },
+  { id: 'chef', name: '料理人', emblem: 'chef', salary: 22000, from: 5, ups: [{ name: '料理長', salary: 34000 }, { name: 'オーナーシェフ', salary: 48000 }, { name: '料理界の巨匠', salary: 70000 }] },
+  { id: 'hair', name: '美容師', emblem: 'scissors', salary: 21000, from: 4, ups: [{ name: 'カリスマ美容師', salary: 32000 }, { name: '人気店のオーナー', salary: 46000 }, { name: '世界のスタイリスト', salary: 66000 }] },
+  { id: 'manga', name: '漫画家', emblem: 'pen', salary: 20000, from: 7, ups: [{ name: '人気漫画家', salary: 42000 }, { name: '国民的漫画家', salary: 66000 }, { name: '世界的漫画家', salary: 105000 }] },
+  { id: 'actor', name: '俳優', emblem: 'star', salary: 16000, from: 7, ups: [{ name: '主演俳優', salary: 42000 }, { name: '銀幕の大スター', salary: 70000 }, { name: '世界的な名優', salary: 110000 }] },
+  { id: 'gamedev', name: 'ゲーム開発者', emblem: 'pad', salary: 24000, from: 6, ups: [{ name: 'ヒットメーカー', salary: 38000 }, { name: '伝説の開発者', salary: 55000 }, { name: 'ゲーム会社の社長', salary: 80000 }] },
 ];
 
 export const TREASURES = [

@@ -64,8 +64,8 @@ export class Store {
     const u = this.one('SELECT id, name, icon, wear, photo_rev, photo IS NOT NULL AS has FROM users WHERE id = ?', id);
     if (!u) return null;
     const icon = u.has ? { kind: 'photo', url: `/icon/${u.id}?v=${u.photo_rev}` } : cleanFace(JSON.parse(u.icon));
-    const { frame, bubble } = cleanWear(JSON.parse(u.wear));
-    return { id: u.id, name: u.name, icon: { ...icon, frame }, bubble };
+    const { frame, ...rest } = cleanWear(JSON.parse(u.wear));
+    return { id: u.id, name: u.name, icon: { ...icon, frame }, ...rest };
   }
 
   setName(id, name) { this.run('UPDATE users SET name = ? WHERE id = ?', name, id); }

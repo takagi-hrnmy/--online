@@ -17,10 +17,10 @@ export const TYPES = {
   money: { name: 'お金の増減', help: '止まった人のお金が増える（マイナスで減る）', amount: [-500000, 500000], def: 10000 },
   pay: { name: '給料日', help: '止まっても、通りすぎても、職業カードの給料がもらえる。職業がなければルーレットの目×$1,000', pass: true },
   job: { name: '就職', help: '職業カードを受け取れる。同じカードはほかの人と重ならない', pass: true },
-  rankup: { name: 'ランクアップ', help: 'ルーレットをまわし、職業カードに書かれた目が出ると昇進する' },
+  rankup: { name: 'ランクアップ', help: '通りすぎても、ルーレットで昇進に挑戦できる。止まると昇進しやすい。昇進は3回まで', pass: true },
   treasure: { name: 'お宝', help: 'お宝カードを1枚引く。ゲーム終了時にカードの値段で売れる' },
-  house: { name: '家を買う', help: '必ず止まる。残っている家から1軒選ぶ。ゲーム終了時に2倍で売れる', stop: true },
-  marry: { name: '結婚', help: '必ず止まる。ルーレットで1〜7が出たら結婚し、全員からお祝いをもらう', stop: true },
+  house: { name: '家を買う', help: '通りすぎても、残っている家から1軒選べる。ゲーム終了時に2倍で売れる', pass: true },
+  marry: { name: '結婚', help: '通りすぎても、ルーレットで1〜7が出たら結婚し、全員からお祝いをもらう', pass: true },
   child: { name: '家族', help: '同乗者が1人増える。決算日に1人$30,000になる' },
   insure: { name: '保険', help: '生命保険、火災保険、自動車保険に入れる' },
   fire: { name: '家を失う', help: '持っている家を1軒失う。火災保険があれば、買った値段を受け取る' },
@@ -33,7 +33,7 @@ export const TYPES = {
   lot: { name: 'くじ', help: '$20,000でくじを引くか選ぶ' },
   gift: { name: 'みんなと', help: '全員から集める（マイナスで全員に配る）', amount: [-50000, 50000], def: 3000 },
   tax: { name: '税金', help: '所持金の1割を払う' },
-  go: { name: '進む・戻る', help: '指定した数だけ進む（マイナスで戻る）', amount: [-6, 6], def: 2 },
+  go: { name: '進む・戻る', help: '指定した数だけ進む（マイナスで戻る）。30マスまで戻せる', amount: [-30, 10], def: 2 },
   warp: { name: 'トンネル', help: '次のトンネルへ抜ける。最後のトンネルは1つ前へ逆もどり。2つ以上置いて使う' },
   skip: { name: '1回休み', help: '次の番を休む' },
   settle: { name: '決算日', help: '必ず止まる。同乗者の分をもらい、約束手形をすべて返す。返せないと「人生最大の賭け」。ゴールの手前に置く', stop: true },
@@ -124,7 +124,7 @@ export function buildBoard(map) {
   let tails = [];
   const add = (data, from) => {
     const s = { ...data, id: spaces.length, zone: zones.length - 1, next: [] };
-    s.stop = !!TYPES[data.type]?.stop || !!data.must || data.type === 'route' || data.type === 'goal';
+    s.stop = !!TYPES[data.type]?.stop || data.type === 'goal';
     spaces.push(s);
     for (const t of from) spaces[t].next.push(s.id);
     return s.id;

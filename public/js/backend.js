@@ -111,14 +111,14 @@ export class LocalBackend {
   async saveProfile({ name, icon }) {
     const old = this.data.user?.icon;
     const pic = icon?.kind === 'photo' ? (icon.data ? { kind: 'photo', url: icon.data } : old) : cleanFace(icon);
-    this.data.user = { id: 'me', name: name.trim().slice(0, 8), icon: { ...pic, frame: old?.frame }, bubble: this.data.user?.bubble, admin: true };
+    this.data.user = { ...this.data.user, id: 'me', name: name.trim().slice(0, 8), icon: { ...pic, frame: old?.frame }, admin: true };
     this.keep();
     this.room?.rename('me', this.data.user);
     return this.data.user;
   }
   async saveWear(wear) {
-    const { frame, bubble } = cleanWear(wear);
-    this.data.user = { ...this.data.user, icon: { ...this.data.user.icon, frame }, bubble };
+    const { frame, ...rest } = cleanWear(wear);
+    this.data.user = { ...this.data.user, icon: { ...this.data.user.icon, frame }, ...rest };
     this.keep();
     this.room?.rename('me', this.data.user);
     return this.data.user;

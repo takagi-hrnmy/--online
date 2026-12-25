@@ -48,7 +48,7 @@ export function playCard(show) {
   if (show.kind === 'job') {
     const j = JOBS.find((x) => x.id === show.id); const now = show.up >= 0 ? j.ups[show.up] : j;
     c = show.up >= 0 ? '#8a6210' : '#1d4f8c'; head = '職業'; art = j.emblem; name = now.name;
-    foot = `<strong>${usd(now.salary)}</strong><small>${show.up >= 0 ? 'ランクアップ済み' : `${j.from}〜10で昇進`}</small>`;
+    foot = `<strong>${usd(now.salary)}</strong><small>${j.ups[show.up + 1] ? `昇進${show.up + 1}回　次は${j.ups[show.up + 1].name}` : 'いちばん上の役職'}</small>`;
   } else if (show.kind === 'treasure') {
     const t = TREASURES.find((x) => x.id === show.id);
     c = '#64407f'; head = 'お宝'; art = t.emblem; name = t.name; foot = `<strong>${usd(t.value)}</strong><small>${esc(t.text)}</small>`;
@@ -93,30 +93,4 @@ export function notesHtml(n) {
   if (!list.length) list.push(1000);
   const mid = (list.length - 1) / 2;
   return `<div class="notes${n < 0 ? ' paid' : ''}">${list.map((v, i) => `<i style="transform:translateX(-50%) translateX(${(i - mid) * 20}px) rotate(${(i - mid) * 7}deg)">${noteHtml(v)}</i>`).join('')}</div>`;
-}
-
-const SEG = ['#c8281e', '#e2701a', '#e9b41c', '#7da32c', '#2c8646', '#1f8f94', '#2468b0', '#3f469c', '#7a3f97', '#bf3a74'];
-const pt = (r, deg) => { const t = ((deg - 90) * Math.PI) / 180; return [(100 + r * Math.cos(t)).toFixed(2), (100 + r * Math.sin(t)).toFixed(2)]; };
-let wheels = 0;
-// 樹脂の台座に載った回転盤。.disc だけが回り、光と影は動かない。
-export function wheelHtml() {
-  wheels += 1;
-  const id = `w${wheels}`;
-  const segs = SEG.map((c, i) => {
-    const a = i * 36;
-    return `<path d="M100 100L${pt(78, a - 18).join(' ')}A78 78 0 0 1 ${pt(78, a + 18).join(' ')}z" fill="${c}" stroke="#fbf6ea" stroke-width="1.4"/>
-      <text transform="rotate(${a} 100 100)" x="100" y="47" text-anchor="middle" font-size="24" font-weight="800" fill="#fffaf0" stroke="#1d130c" stroke-opacity=".35" stroke-width="1.6" paint-order="stroke">${i + 1}</text>`;
-  }).join('');
-  const pegs = SEG.map((_, i) => { const [x, y] = pt(73, i * 36 + 18); return `<circle cx="${x}" cy="${y}" r="3.3" fill="#fffaf0" stroke="#1d130c" stroke-opacity=".4" stroke-width=".8"/>`; }).join('');
-  return `<svg class="wheel" viewBox="0 0 200 212" aria-hidden="true"><defs>
-      <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#cfc3a8"/></linearGradient>
-      <radialGradient id="${id}s" cx=".34" cy=".26" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>
-      <radialGradient id="${id}k" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#b9ac90"/></radialGradient></defs>
-    <circle cx="103" cy="110" r="97" fill="#000" opacity=".38"/><circle cx="100" cy="104" r="97" fill="#a4967a"/><circle cx="100" cy="100" r="97" fill="url(#${id}b)"/>
-    <circle cx="100" cy="100" r="84" fill="#1d130c" opacity=".55"/>
-    <g class="disc"><circle cx="100" cy="100" r="80" fill="#fbf6ea"/>${segs}${pegs}<circle cx="100" cy="100" r="24" fill="#fbf6ea"/></g>
-    <circle cx="100" cy="100" r="80" fill="url(#${id}s)" pointer-events="none"/>
-    <circle cx="102" cy="104" r="20" fill="#000" opacity=".3"/><circle cx="100" cy="100" r="19" fill="url(#${id}k)"/>
-    <g class="disc grip"><rect x="96" y="84" width="8" height="32" rx="4" fill="#d9cdb3" stroke="#8f8165" stroke-width=".8"/></g>
-    <path d="M90 2h20l-3 22-7 14-7-14z" transform="translate(2 3)" fill="#000" opacity=".35"/><path d="M90 2h20l-3 22-7 14-7-14z" fill="#b3261e" stroke="#fffaf0" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }

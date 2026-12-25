@@ -4,18 +4,18 @@ import { PRESETS } from './presets.js';
 import { buildBoard, cleanMap } from './map.js';
 import { cleanCard } from './record.js';
 import { prizeOf } from './wear.js';
-import { act, autoAction, createGame, eventsMs, MAX_PLAYERS } from './engine.js';
+import { act, autoAction, createGame, eventsMs, isDone, MAX_PLAYERS } from './engine.js';
 
 const CPU_NAMES = ['しぐれ', 'こむぎ', 'まめた', 'あられ', 'すばる', 'つむぎ', 'ひなた'];
 export const CHAT_MAX = 80;
 const CHAT_KEEP = 100;
 
 export class Room {
-  constructor(code, send, { turnMs = 45000, awayMs = 6000, cpuMs = 900, rng = Math.random, speed = 1, stamps = () => FIRST_STAMPS } = {}) {
-    Object.assign(this, { code, send, turnMs, awayMs, cpuMs, rng, speed, stamps });
+  constructor(code, send, { turnMs = 45000, doneMs = 12000, awayMs = 6000, cpuMs = 900, rng = Math.random, speed = 1, stamps = () => FIRST_STAMPS } = {}) {
+    Object.assign(this, { code, send, turnMs, doneMs, awayMs, cpuMs, rng, speed, stamps });
     this.chat = []; // {n, from, name, icon, color, text または stamp}
     this.chatCount = 0;
-    this.members = []; // {id, name, icon, bubble, color, cpu, online}
+    this.members = []; // {id, name, icon, bubble, wheel, color, cpu, online}
     this.host = null;
     this.game = null;
     this.prizes = null; // ゲームが終わったとき、それぞれの成績と、全財産に入る額
@@ -37,10 +37,10 @@ export class Room {
 
   sendMap(id) { this.send(id, { type: 'map', map: this.map }); }
 
-  join(id, { name, icon, bubble }) {
+  join(id, { name, icon, bubble, wheel }) {
     if (this.game) return 'この部屋はもうゲームが始まっています';
     if (this.members.length >= MAX_PLAYERS) return 'この部屋は満員です';
-    this.members.push({ id, name: this.uniqueName(name), icon, bubble, color: this.freeColor(), cpu: false, online: true });
+    this.members.push({ id, name: this.uniqueName(name), icon, bubble, wheel, color: this.freeColor(), cpu: false, online: true });
     this.host ??= id;
     this.sendMap(id);
     this.sendChat(id);
@@ -76,11 +76,11 @@ export class Room {
     return null;
   }
 
-  // 名前、アイコン、吹き出しの変更をすぐ反映する
-  rename(id, { name, icon, bubble }) {
+  // 名前、アイコン、吹き出し、ルーレットの変更をすぐ反映する
+  rename(id, { name, icon, bubble, wheel }) {
     const m = this.members.find((x) => x.id === id);
     if (!m) return;
-    m.icon = icon; m.bubble = bubble;
+    m.icon = icon; m.bubble = bubble; m.wheel = wheel;
     if (m.name !== name) { m.name = ''; m.name = this.uniqueName(name); }
     const p = this.game?.players.find((x) => x.id === id);
     if (p) p.name = m.name;
@@ -206,7 +206,8 @@ export class Room {
     this.timer = null;
     if (!this.game || this.game.phase === 'over') { this.deadline = 0; return; }
     const m = this.members[this.game.turn];
-    const think = (m.cpu ? this.cpuMs : m.online ? this.turnMs : this.awayMs);
+    const done = isDone(this.game.players[this.game.turn]); // ゴールした人を長く待たない
+    const think = (m.cpu ? this.cpuMs : !m.online ? this.awayMs : done ? Math.min(this.turnMs, this.doneMs) : this.turnMs);
     this.deadline = Math.max(this.busyUntil, Date.now()) + think;
     this.timer = setTimeout(() => {
       const r = act(this.game, this.board, this.game.turn, autoAction(this.game, this.rng, !m.cpu), this.rng);

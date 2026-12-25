@@ -1,8 +1,9 @@
 // ゲーム中の画面。サーバーから届いたイベントを順番に演出し、終わったら操作を出す。
-import { eventMs, isDone, jobOf, riders, WHEEL } from '../shared/engine.js';
+import { eventMs, isDone, jobOf, riders, stepMs, WHEEL } from '../shared/engine.js';
 import { INSURANCE, ITEMS, RULES, usd } from '../shared/catalog.js';
 import { BoardView, signed, tileColor, tileMark } from './boardview.js';
-import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml, wheelHtml } from './icons.js';
+import { COLORS, esc, iconHtml, notesHtml, playCard, stampHtml } from './icons.js';
+import { wheelHtml } from './wheel-art.js';
 import { $, confirmBox, sheet, toast } from './ui.js';
 import { sfx } from './sfx.js';
 import { bubbleClass } from './chat.js';
@@ -12,7 +13,7 @@ import { purse } from './purse.js';
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export class GameView {
-  constructor(root, { map, msg, chat, send, leave }) {
+  constructor(root, { map, msg, chat, send, leave, scene }) {
     Object.assign(this, { root, send, leave, map, chat });
     this.queue = []; this.running = false; this.angle = 0; this.dead = false;
     this.active = msg.game.phase === 'over' ? -1 : msg.game.turn;
@@ -20,11 +21,11 @@ export class GameView {
       <header class="top"><div class="chips" role="group" aria-label="プレイヤー"></div>
         <div class="tools"><button data-do="chat" class="chatbtn">チャット<span class="badge" hidden></span></button><button data-set>設定</button><button data-do="quit">退出</button></div></header>
       <div class="stage"><div class="board" tabindex="-1"></div>
-        <div class="spinbox" hidden>${wheelHtml()}<p class="why"></p></div><div class="cardbox" hidden></div></div>
+        <div class="spinbox" hidden><div class="turning"></div><p class="why"></p></div><div class="cardbox" hidden></div></div>
       <footer class="dock"></footer></div>`;
     $('.game', root).append(chat.el);
     this.apply(msg);
-    this.board = new BoardView($('.board', root), map, (s) => this.about(s), { onPiece: (i) => this.profile(i) });
+    this.board = new BoardView($('.board', root), map, (s) => this.about(s), { scene, onPiece: (i) => this.profile(i) });
     this.board.setPlayers(this.g.players.map((p, i) => ({ ...p, icon: this.members[i].icon, me: i === this.mine })));
     this.board.placeAll(this.g.players.map((p) => p.pos));
     this.shown = this.g.players.map((p) => p.cash);
@@ -109,8 +110,8 @@ export class GameView {
     const ms = eventMs(e);
     const p = this.g.players[e.p];
     if (e.p !== undefined && this.active !== e.p) { this.active = e.p; this.board.setActive(e.p); this.chips(); this.dock(true); }
-    if (e.t === 'spin') await this.spin(e.n, `${p.name}さん ${e.why === 'すすむ' ? '' : e.why}`, ms);
-    else if (e.t === 'move') { if (e.p === this.mine) this.board.track(); await this.board.walk(e.p, e.path, 260, sfx.step); await wait(300); } else if (e.t === 'card') {
+    if (e.t === 'spin') await this.spin(e.n, `${p.name}さん ${e.why === 'すすむ' ? '' : e.why}`, ms, this.members[e.p].wheel);
+    else if (e.t === 'move') { if (e.p === this.mine) this.board.track(); await this.board.walk(e.p, e.path, stepMs(e.path), sfx.step); await wait(300); } else if (e.t === 'card') {
       const s = this.board.board.spaces[e.space];
       this.cash(e.cash);
       (e.delta > 0 ? sfx.gain : e.delta < 0 ? sfx.loss : sfx.card)();
@@ -125,14 +126,18 @@ export class GameView {
       sfx.fanfare();
       await this.pop(`<div class="event" style="--t:#c2571f"><h3>${esc(e.title)}</h3><div class="duel">${side(e.p, p, e.a, win)}<i>対</i>${side(e.q, q, e.b, !win)}</div><p class="memo">${esc((win ? p : q).name)}さんの勝ち！ ${usd(e.n)}もらう</p></div>`, ms);
     } else if (e.t === 'bonus') {
-      if (e.got) { this.cash(e.cash); sfx.gain(); toast(`${p.name}さん ${e.frontier ? '開拓地' : 'ゴール後のルーレット'}で${e.n}。+${usd(e.got)}`); }
+      this.cash(e.cash); (e.got < 0 ? sfx.loss : sfx.gain)();
+      toast(`${p.name}さん ${e.frontier ? '開拓地' : 'ゴール後のルーレット'}で${e.n}。${e.got ? signed(e.got) : '払うお金がないので、そのまま'}`);
       await wait(ms);
     } else if (e.t === 'turn' && e.skipped) { toast(`${p.name}さんは1回休み`); await wait(ms); } else await wait(ms);
     if (e.cash) this.cash(e.cash);
   }
 
-  async spin(n, why, ms) {
-    const box = $('.spinbox', this.root); const disc = [...box.querySelectorAll('.disc')];
+  // look はまわす人が付けているルーレット。みんなの画面に同じ絵で出る
+  async spin(n, why, ms, look) {
+    const box = $('.spinbox', this.root);
+    if (this.look !== (look ?? '')) { this.look = look ?? ''; $('.turning', box).innerHTML = wheelHtml(look); }
+    const disc = [...box.querySelectorAll('.disc')];
     $('.why', box).textContent = why;
     box.hidden = false; box.classList.remove('hit');
     const turn = (t) => disc.forEach((d) => { d.style.transition = t; d.style.transform = `rotate(${this.angle}deg)`; });
@@ -176,13 +181,14 @@ export class GameView {
     const me = this.g.players[this.mine];
     const myTurn = !busy && !this.waiting && this.g.phase !== 'over' && this.g.turn === this.mine;
     el.classList.toggle('mine', myTurn);
-    const cards = me.items.map((id, k) => `<button data-item="${id}" data-k="${k}" class="ticket"${myTurn && this.g.phase === 'spin' ? '' : ' aria-disabled="true"'}>${esc(ITEMS[id].name)}</button>`).join('');
+    const done = isDone(me);
+    const cards = done ? '' : me.items.map((id, k) => `<button data-item="${id}" data-k="${k}" class="ticket"${myTurn && this.g.phase === 'spin' ? '' : ' aria-disabled="true"'}>${esc(ITEMS[id].name)}</button>`).join('');
     let main;
     if (this.g.phase === 'over' && !busy) main = '<button class="btn big" data-do="results">結果を見る</button>';
-    else if (myTurn && this.g.phase === 'spin') main = `<button class="btn big red spin" data-do="spin">${me.boost ? 'まわす（2倍）' : 'ルーレットをまわす'}</button>`;
+    else if (myTurn && this.g.phase === 'spin') main = `<button class="btn big red spin" data-do="spin">${done ? `<span>まわす<small>${me.frontier ? `出た目×${usd(RULES.frontier)}をもらう` : `奇数＋、偶数−　出目×${usd(RULES.after)}`}</small></span>` : me.boost ? 'まわす（2倍）' : 'ルーレットをまわす'}</button>`;
     else if (myTurn) main = '<button class="btn big yellow" data-do="choose">えらぶ</button>';
     else main = `<p class="turnof" style="--c:${COLORS[p.color]}">${iconHtml(this.members[this.g.players.indexOf(p)].icon)}<span>${esc(p.name)}さんの番${!busy && this.g.phase === 'choice' ? '<small>えらんでいます</small>' : ''}</span></p>`;
-    el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml()}</button><div class="act">${main}<div class="cards"><button class="ticket own" data-do="hand">手持ちを見る</button>${myTurn && this.g.phase === 'spin' && me.notes && me.cash >= RULES.noteGet ? '<button class="ticket repay" data-do="repay">手形を返す</button>' : ''}${cards}</div><div class="time" hidden><i></i></div></div>`;
+    el.innerHTML = `<button class="mini" data-do="spin" tabindex="-1" aria-hidden="true">${wheelHtml(this.members[this.mine]?.wheel)}</button><div class="act">${main}<div class="cards"><button class="ticket own" data-do="hand">手持ちを見る</button>${myTurn && this.g.phase === 'spin' && !done && me.notes && me.cash >= RULES.noteGet ? '<button class="ticket repay" data-do="repay">手形を返す</button>' : ''}${cards}</div><div class="time" hidden><i></i></div></div>`;
     for (const d of el.querySelectorAll('.disc')) d.style.transform = `rotate(${this.angle}deg)`;
   }
 
@@ -246,7 +252,7 @@ export class GameView {
 
   async item(id) {
     const it = ITEMS[id];
-    const can = !this.running && !this.waiting && this.g.turn === this.mine && this.g.phase === 'spin';
+    const can = !isDone(this.g.players[this.mine]) && !this.running && !this.waiting && this.g.turn === this.mine && this.g.phase === 'spin';
     let body = `<p>${esc(it.desc)}</p>`;
     if (can && id === 'pick') body += `<div class="nums">${Array.from({ length: WHEEL }, (_, i) => `<button class="btn" data-close="${i + 1}">${i + 1}</button>`).join('')}</div>`;
     else if (can && id === 'delay') body += `<div class="opts">${this.g.players.map((p, i) => (i === this.mine || isDone(p) || p.skip ? '' : `<button data-close="${i}">${iconHtml(this.members[i].icon)}<span><b>${esc(p.name)}さん</b></span></button>`)).join('')}</div>`;

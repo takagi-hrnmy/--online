@@ -14,7 +14,8 @@ import { GameView } from './game.js';
 import { openPlayer, openProfile, showCard } from './profile.js';
 import { collect, myCard, purse } from './purse.js';
 import { BACKS } from '../shared/faces.js';
-import { COLORS, esc, iconHtml, notesHtml, stampHtml, wheelHtml } from './icons.js';
+import { COLORS, esc, iconHtml, notesHtml, stampHtml } from './icons.js';
+import { wheelHtml } from './wheel-art.js';
 import { setVolume, sfx, volume } from './sfx.js';
 import { $, confirmBox, iconPicker, sheet, toast } from './ui.js';
 
@@ -41,14 +42,14 @@ function show(name, html) {
   screen = name; app.onclick = null; app.onchange = null; app.innerHTML = html;
   scrollTo(0, 0);
 }
-const HERO = `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml()}</div><div class="heronotes">${notesHtml(185000)}</div>
+const hero = () => `<div class="hero"><div class="lid"><h1>${TITLE_LINES.map(esc).join('<br>')}</h1><p>2〜8人用　オンライン対戦</p></div><div class="herowheel">${wheelHtml(user?.wheel)}</div><div class="heronotes">${notesHtml(185000)}</div>
   <div class="cast">${['hat', 'car', 'ship'].map((f, i) => `<div class="piece" style="--c:${COLORS[i]}"><u></u><i>${iconHtml({ kind: 'face', face: f, back: BACKS[i] })}</i></div>`).join('')}</div></div>`;
 
 const GEAR = '<button class="gear" data-set aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.4.5v3.4l-2.4.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.5 2.4h-3.4l-.5-2.4-1.6-.7L6 20.6 3.6 18.2l1.5-2.2-.7-1.6L2 13.900v-3.4l2.4-.5.7-1.6-1.5-2.200L6 3.800l2.200 1.500 1.600-.7zM12 8.200a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button>';
 
 // ---- はじめて開いたとき: 名前とアイコン ----
 function hello() {
-  show('hello', `${HERO}${GEAR}<main class="panel">
+  show('hello', `${hero()}${GEAR}<main class="panel">
     <form id="hello"><label>名前（8文字まで）<input id="a-name" maxlength="8" autocomplete="nickname" required></label><p class="lab">アイコン</p><div id="a-icon"></div>
       <button class="btn big red wide">この名前ではじめる</button></form>
     <p class="have">${ONLINE ? '登録やパスワードはいりません。' : 'これは体験版です。相手はCPUです。'}名前とアイコンはこの端末に保存され、次からは入力なしで遊べます。</p></main>`);
@@ -166,12 +167,12 @@ function leaveRoom() { if (!tell({ type: 'leave' })) return; room = null; home()
 
 function playScreen(m) {
   show('game', '');
-  view = new GameView(app, { map: room.map, msg: m, chat: room.chat, send: tell, leave: leaveRoom });
+  view = new GameView(app, { map: room.map, msg: m, chat: room.chat, send: tell, leave: leaveRoom, scene: user.scene });
 }
 
 // ---- ホーム ----
 function home() {
-  show('home', `${HERO}${GEAR}<main class="panel">
+  show('home', `${hero()}${GEAR}<main class="panel">
     <button class="me" data-h="myPage">${iconHtml(user.icon)}<span><b>${esc(user.name)}</b><small>プロフィールと成績を見る</small></span></button>
     <button class="btn big red wide" data-h="create">${ONLINE ? '部屋をつくる' : 'CPUと遊ぶ'}</button>
     ${ONLINE ? `<form id="join"><label>友だちの部屋に入る<span class="joinrow"><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6けたの部屋番号" value="${invited}" autocomplete="off"><button class="btn big yellow">入る</button></span></label></form>` : ''}
@@ -213,7 +214,7 @@ function profile() {
 }
 
 function rules() {
-  sheet({ title: '遊び方', body: `<ul class="rules"><li><b>目的</b>：最後にいちばんお金を持っている人の勝ちです。</li><li><b>進み方</b>：順番にルーレットをまわし、出た目だけコマを進めます。赤いマスでは必ず止まります。</li><li><b>コース</b>：ビジネスコースなら必ず会社員に。専門職コースは給料の高い職業をねらえますが、職業マスに止まれないこともあります。</li><li><b>職業カード</b>：給料日に止まるか通りすぎると給料がもらえます。同じカードは早い者勝ちで、ランクアップのマスで昇進すると給料が上がります。</li><li><b>お宝・家・株券</b>：終了時に、お宝はカードの値段、家は買った値段の2倍、株券は1枚$10,000で売れます。家は手持ちの現金でだけ買えます。</li><li><b>保険証券</b>：自動車と生命は支払いを1回免除。火災は、家を失ったときに買った値段が戻ります。</li><li><b>約束手形</b>：お金が足りないと、1枚$20,000を自動で借ります。自分の番に$20,000で返せますが、決算日以降は1枚$25,000です。</li><li><b>決算日</b>：同乗者1人につき$30,000をもらい、手形をすべて返します。返せないと「人生最大の賭け」。数字を1つ当てれば$500,000、外れたら全財産を失い、開拓地で自分の番ごとに出た目×$1,000をかせぎます。</li><li><b>先着とトンネル</b>：先着のマスは最初の人のもので、あとの人は半額を払います。トンネルは先への近道ですが、最後のトンネルは逆もどりです。</li><li><b>ゴールのあと</b>：着いた順に賞金があり、その後も自分の番に8が出ると$20,000もらえます。</li></ul>` });
+  sheet({ title: '遊び方', body: `<ul class="rules"><li><b>目的</b>：最後にいちばんお金を持っている人の勝ちです。</li><li><b>進み方</b>：順番にルーレットをまわし、出た目だけコマを進めます。必ず止まるのは決算日とゴールだけです。給料日、職業の面接、結婚、家、ランクアップ、わかれ道は、通りすぎるときにもイベントが起きて、残りの数だけ先へ進みます。</li><li><b>コース</b>：ビジネスコースなら必ず会社員に。専門職コースは給料の高い職業をねらえます。まだ職業がなければ、最後の面接で必ず選べます。</li><li><b>職業カード</b>：給料日に止まるか通りすぎると給料がもらえます。同じカードは早い者勝ちです。</li><li><b>ランクアップ</b>：マスに止まるか通りすぎるとルーレットをまわし、必要な目が出れば昇進して給料が上がります。止まったときは必要な目が2つ小さくなります。昇進は3回までで、いちばん上の役職は$20,000の特別手当をもらえます。</li><li><b>お宝・家・株券</b>：終了時に、お宝はカードの値段、家は買った値段の2倍、株券は1枚$10,000で売れます。家は手持ちの現金でだけ買えます。</li><li><b>保険証券</b>：自動車と生命は支払いを1回免除。火災は、家を失ったときに買った値段が戻ります。</li><li><b>約束手形</b>：お金が足りないと、1枚$20,000を自動で借ります。自分の番に$20,000で返せますが、決算日以降は1枚$25,000です。</li><li><b>決算日</b>：同乗者1人につき$30,000をもらい、手形をすべて返します。返せないと「人生最大の賭け」。数字を1つ当てれば$500,000、外れたら全財産を失い、開拓地で自分の番ごとに出た目×$1,000をかせぎます。</li><li><b>先着とトンネル</b>：先着のマスは最初の人のもので、あとの人は半額を払います。トンネルは先への近道ですが、最後のトンネルは逆もどりです。</li><li><b>大きく戻るマス</b>：止まると10マス以上戻ることもあります。戻った先からもう一度進むので、給料日や昇進のチャンスも増えます。</li><li><b>ゴールのあと</b>：着いた順に賞金があり、その後も自分の番ごとにルーレットをまわします。奇数なら出た目×$1,000をもらい、偶数なら同じだけ払います。所持金が$0より減ることはありません。</li></ul>` });
 }
 
 // ---- ロビー ----
@@ -256,7 +257,7 @@ function lobby() {
 }
 
 function lookMap(m) {
-  sheet({ title: m.title, body: '<div class="board lookboard"></div>', setup: (d) => { d.classList.add('tall'); new BoardView($('.board', d), m, (s) => toast(`${tileMark(s)} ${s.title}：${s.text}`), { whole: true }); } });
+  sheet({ title: m.title, body: '<div class="board lookboard"></div>', setup: (d) => { d.classList.add('tall'); new BoardView($('.board', d), m, (s) => toast(`${tileMark(s)} ${s.title}：${s.text}`), { whole: true, scene: user.scene }); } });
 }
 
 async function chooseMap() {
